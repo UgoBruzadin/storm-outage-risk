@@ -808,6 +808,55 @@ Eleven quick analyses reusing the saved 2025 predictions, the forecast archive a
   - **It overfits fast.** The best score comes after 2 passes over the data, so the network gets little out of the 13 M training rows that the trees don't already take.
   - **What's left to try** is structure the trees can't express, not a different learner on the same columns: E57b's learned spreading between counties.
 
+### E58. A pretrained tabular foundation model: NVIDIA Kumo Tabular
+- **Question:** NVIDIA's Kumo Tabular (open weights, [nvidia/Kumo-Tabular](https://huggingface.co/nvidia/Kumo-Tabular), OpenMDW 1.1; code `structured-data-models` 0.3.0, Apache 2.0) is pretrained on synthetic tables and isn't trained on ours: it reads labelled rows (the context) and predicts new rows in one pass. Does it beat E55's XGBoost on the same inputs, on Missouri + Illinois and on the whole country?
+- **Setup:** `ml/kumo_tabular.py`, in the `kumo` pixi environment (`nn` + `structured-data-models` + CUDA headers for its Triton kernels). Same 110 inputs, label, years and scoring as E57a; branch `kumo`.
+  - Context: 50,000 training rows, under the 60,000 rows and close to the 100 columns it was pretrained on. Every 2020–2023 (select) or 2020–2024 (test) outage can't fit, so a context is a sample: outages up to a set share, the rest drawn by sampling weight. Chances are shifted back to the table's outage rate on the odds scale. Each seed draws a different context.
+  - On an RTX 3070 (8 GB), every size fits at 50,000 rows (large peaks at 4.8 GB). Small (27 M parameters) reads about 15,000 decisions a second, large (216 M) about 4,000.
+  - Scored decisions: Missouri + Illinois, all of them; USA, every outage and 5% of the rest, weighted 20× (PR-AUC and the storm-day ranges weighted; the sampled XGBoost scores match E57a's full ones within 2%). XGBoost is scored on the same rows: USA from E57a's cached chances, Missouri + Illinois fitted on the two states with E55's settings.
+  - Rule as E55: kept if the gain over XGBoost has a 95% storm-day range above zero and at least 2 of 3 seeds are better. Arms were chosen on 2024, mostly on Missouri + Illinois. The 2025 arms were fixed before 2025 was scored.
+- **Result, 2024** (select; `ml/results/kumo_mo-il_2024.csv`, `kumo_usa_2024.csv`):
+
+  | Area | Arm | PR-AUC | vs XGBoost (range) | Seeds better | Kept |
+  |---|---|---|---|---|---|
+  | MO + IL | E55 XGBoost (two states) | 0.0691 | | | |
+  | | Kumo small, 50% / 10% / 5% / 2% / 1% outages in the context | 0.038 / 0.070 / 0.070 / **0.072** / 0.068 | 2%: +4.5% (−9.6 to +19.2%) | 1 of 3 | no |
+  | | Kumo large, 2% | 0.0715 | +3.5% (−4.3 to +16.5%) | 2 of 3 | no |
+  | | Kumo small, 2%, one context per state | 0.0691 | +0.0% | 0 of 3 | no |
+  | | Kumo small, 2%, 4 contexts averaged / 4 ensemble members | 0.0727 / 0.0734 | +5.3% / +6.3% (lower ends −7%, −6%) | 3 / 2 of 3 | no |
+  | | **Kumo small, 2% + XGBoost, averaged** | **0.0766** | **+10.9% (4.9–16.7%)** | **3 of 3** | **yes** |
+  | USA | E55 XGBoost | 0.1171 | | | |
+  | | Kumo small, 2% (one context / per state / 4 members) | 0.0987 / 0.0990 / 0.0989 | −15.7% (−20.1 to −10.8%) | 0 of 3 | no |
+  | | Kumo small, 2% + XGBoost | 0.1174 | +0.2% (−1.1 to +1.9%) | 1 of 3 | no |
+
+- **Result, 2025, scored once** (`kumo_mo-il_2025.csv`, `kumo_usa_2025.csv`; five-run mean):
+
+  | Area | Model | PR-AUC (range) | vs XGBoost (range) | Seeds better |
+  |---|---|---|---|---|
+  | MO + IL | E55 XGBoost (two states) | 0.0899 (0.048–0.137) | | |
+  | | Kumo small, 2% | 0.1025 (0.052–0.163) | +14.0% (−14.0 to +32.0%) | 3 of 3 |
+  | | Kumo small, 2%, 4 members | 0.1038 (0.053–0.164) | +15.5% (−12.3 to +32.8%) | 3 of 3 |
+  | | **Kumo + XGBoost** | **0.1002 (0.053–0.154)** | **+11.4% (1.0–17.5%)** | **3 of 3** |
+  | USA | E55 XGBoost | 0.1047 (0.088–0.121) | | |
+  | | Kumo small, 2% | 0.0891 (0.075–0.104) | −15.0% (−20.5 to −9.5%) | 0 of 3 |
+  | | Kumo + XGBoost | 0.1041 (0.088–0.121) | −0.5% (−2.9 to +1.6%) | 0 of 3 |
+
+  **The national models on Missouri + Illinois 2025** (`kumo_mo-il_2025_cross.csv`; the USA sample's two-state rows: 8,498 outages, 5% of the rest):
+
+  | Model | Learns from | PR-AUC (range) | vs two-state XGBoost (range) |
+  |---|---|---|---|
+  | E55 XGBoost, two states | 944 K rows, MO + IL | 0.0958 (0.049–0.152) | |
+  | Kumo, two-state context | 50 K rows, MO + IL | 0.1082 | +13.0% (−13.5 to +31.2%) |
+  | Kumo, USA context | 50 K rows, 48 states | 0.1146 | +19.7% (−7.1 to +46.6%) |
+  | **E55 XGBoost, USA** | **13.4 M rows, 48 states** | **0.1199 (0.064–0.183)** | **+25.2% (10.2–45.8%)** |
+
+- **Meaning:**
+  - **With little data, the foundation model holds its own.** On two states Kumo ties XGBoost on 2024 and leads it on 2025 (+14%, every seed). The range crosses zero, though, and the two-state 2025 has few storm days. Averaged with XGBoost it passes on both years (+10.9%, +11.4%), where E57a's network + XGBoost passed on 2024 and failed on 2025.
+  - **With the whole country, trees win clearly.** Kumo is 15–16% below XGBoost on both years, with the whole range below zero, and averaging adds nothing. A 50,000-row context is 0.4% of the 13 M training rows. Splitting it by state, or ensembling, doesn't recover the gap.
+  - **The best model for Missouri + Illinois is the national XGBoost.** It beats the two-state XGBoost by 25% and both Kumo versions on the two states' own decisions. Kumo's two-state win is a small-data effect: E55's large trees overfit two states, and Kumo's pretraining makes up for that. More data does it better. The two-state headline should move to the national model (the live USA model already is one).
+  - **What to use it for:** a region with little outage history (a new utility, a state with patchy EAGLE-I coverage, 2014–2019) is where a context-only model could beat a fitted one. That's untested.
+  - **Its context needs the real mix, roughly.** Contexts with more outages are worse (50% outages: half the score). 2% is best, and 1% (500 outages in the context) is worse again. The large model doesn't beat the small one, at 4× the time.
+
 ---
 
 ## Open experiments
@@ -823,6 +872,7 @@ Eleven quick analyses reusing the saved 2025 predictions, the forecast archive a
 | Roads and trees on five states | E52: canopy now lowers the score in Missouri; E49 found the link along roads in MO + IL only | Rerun E49 before rewriting the Trees slide |
 | The whole country | E53–E54: seven states is the memory limit for the full code | Weather is on disk for all 3,108 counties; needs the SQL-side sampling and chunked neighbours from E54, and about 50 GB of disk for the warehouse |
 | Restoration time | Next, after E51. Predict how long an outage will last once it starts (a utility's estimated time of restoration); E25 shows outages often hover around the threshold while crews work | A different target and label: hours until the county is back under 1% |
+| **E59. Kumo Relational** (after E58) | E58's tabular model ties trees on two states and loses on 48 with hand-made neighbour inputs. Kumo Relational (KumoRFM-2, `sdm.models.KumoRelational`) passes messages along links between tables, which is E57b's learned spreading from a pretrained model | Task rows (county, hour) linked to a counties table (place inputs), county-to-county neighbour links and each county's recent hours; same context limit as E58. Cheap side check: `TabICLv2` and `TabFM` in E58's harness (same package) |
 | **E57b. A graph network over neighbouring counties** (exploratory) | The neighbour and upwind inputs are hand-made; a graph network could learn how storms and outages spread between counties | Each hour is a graph: 3,108 counties, edges to counties within 100 km with distance, bearing and the wind's angle to that bearing. Node inputs = E57a's (`ml/nn_tabular.py`) without the hand-made neighbour inputs. 2–3 rounds of attention message passing (GATv2 with edge features), then a per-county chance; only onset-eligible counties count in the loss. Training hours: every hour with an outage somewhere plus 10% of quiet hours, weighted. Compared with E57a's MLP without neighbour inputs (does learned spreading beat none?) and with them (does it beat hand-made?). Needs PyTorch Geometric in the gpu environment and ~25 GB of hourly tensors on disk |
 | **E56. Public reports as a live outage signal** (after E55) | A live forecast has no current outage data, worth about 7% of the score (E43), and a "Now" view needs it. People's reports are also the only route below county level | First: how often each source's reports match EAGLE-I's 2025 outages (county, hour), how early they come, and which counties they miss (cities vs rural). Then, only for a source that carries signal, as a live input. Reports are self-selected: a signal and a check, never the label |
 | ↳ NWS Local Storm Reports | Public domain, already read from IEM for floods (E46): "power lines down", "trees on lines", with place and time | Cheapest; start here |
