@@ -43,16 +43,16 @@ When a storm moves through, which US counties will lose power in the next few ho
 
 **What I built.** A model that, every hour, estimates for every county the chance that at least 5% of its customers lose power in the six hours starting two hours later. It uses only what is known at that moment: the weather so far, the last five HRRR weather forecasts, the warnings and outlooks in force, outages so far in the county and its neighbours, the county's outage history, and what the place is like (trees along roads, homes, soil, flood zones, utility). 110 inputs, one XGBoost model for the whole country.
 
-**How well it works.** Every setting and input was chosen on 2024. The final model was then trained on 2020–2024 and scored on 2025, a year it never trained on. At ranking new outages it scores 0.102 PR-AUC, 4.7× the 0.022 of official warnings and outlooks alone (95% range 4.2–5.3×), and 1.18× the previous model (1.14–1.22×). Give both the same alert budget, the riskiest 0.75% of county-hours, and the model catches 28% of 2025's new outages in time, against 13% for the official forecasts. About one alert in six is followed by a new outage. It is not weather with thresholds: on 2024, the best gust rule I could build reaches 57% of the model's score. One caveat on 2025: one input was first tried on 2025 data, so the clean test is the live forecast, graded once EAGLE-I releases 2026's outage data.
+**How well it works.** Every setting and input was chosen on 2024. The final model was then trained on 2020–2024 and scored on 2025, a year it never trained on. At ranking new outages it scores 0.102 PR-AUC, 4.7× the 0.022 of official warnings and outlooks alone (95% range 4.2–5.3×), and 1.18× the previous model (1.14–1.22×). Give both the same alert budget, the riskiest 0.75% of county-hours, and the model catches 28% of 2025's new outages in time, against 13% for the official forecasts. About one alert in six is followed by a new outage. The best rule I could build from forecast gusts alone reaches 57% of the model's score on 2024. One caveat on 2025: one input was first tried on 2025 data, so the clean test is the live forecast, graded once EAGLE-I releases 2026's outage data.
 
-**Live now, and what isn't.** The live forecast is still the frozen Missouri + Illinois blind test, graded when EAGLE-I releases 2026. A whole-country version without current outage data (which a live job can't get) scores 4.5× warnings + outlook on 2025 (4.0–5.1×), keeping 96% of the full model's score. Its live feed isn't built yet.
+**What runs live.** The live forecast is still the frozen Missouri + Illinois blind test, graded when EAGLE-I releases 2026. A whole-country version without current outage data (which a live job can't get) scores 4.5× warnings + outlook on 2025 (4.0–5.1×), keeping 96% of the full model's score. Its live feed isn't built yet.
 
-**The trap I fell into.** The first version scored better still, but it summarized the weather *during* the hours it was predicting, which nobody knows in advance. Rebuilt so that every input is known at the decision, its score fell by more than half; real forecasts win most of that back. An audit recomputes every input from the raw tables to check that none sees the future.
+**My first version's mistake.** The first version scored better still, but it summarized the weather *during* the hours it was predicting, which nobody knows in advance. Rebuilt so that every input is known at the decision, its score fell by more than half; real forecasts recover most of it. An audit recomputes every input from the raw tables to check that none sees the future.
 
-**Where the effort went.** Mostly into making the numbers trustworthy. Public data hides traps: gaps that look like "no outages", one county's outages reported under its neighbour's code, an outage counted once per decision that sees it, and a model that looks great by predicting outages already underway, or by seeing the storm it is supposed to forecast. Each is written up below, with the code that fixes it.
+**Where the work went.** Most of it went into checking the numbers. The public data has problems that are easy to miss: gaps that look like "no outages", one county's outages reported under its neighbour's code, an outage counted once per decision that sees it, and a model that looks great by predicting outages already underway, or by seeing the storm it is supposed to forecast. Each is written up below, with the code that fixes it.
 
 - [How it started](#story)
-- [The question, asked honestly](#question)
+- [The question, and what the model may know](#question)
 - [Results](#results)
 - [Choosing the model](#choosing)
 - [State by state](#states)
@@ -63,15 +63,15 @@ When a storm moves through, which US counties will lose power in the next few ho
 - [Pitfalls, with code](#pitfalls)
 - [How it's built](#built)
 - [Limitations](#limits)
-- [The app (planned)](#app)
+- [The app](#app)
 
 :::
 :::
 ## How it started {#story}
 
-This began as a SQL exercise: hourly weather from St. Louis Lambert airport joined to EAGLE-I outage counts, to see whether bad weather lined up with outages in St. Louis. It did, and it raised a better question. When a storm crosses the state, which counties go dark, and why does the same storm take out 2% of one county and 40% of the next? My guess was trees, old dense canopy over overhead lines, and old housing. Testing that guess honestly turned out to be the hard part, and so did a second question I hadn't asked at first: how far ahead can anyone know?
+This began as a SQL exercise: hourly weather from St. Louis Lambert airport joined to EAGLE-I outage counts, to see whether bad weather lined up with outages in St. Louis. It did, and it raised a better question. When a storm crosses the state, which counties go dark, and why does the same storm take out 2% of one county and 40% of the next? My guess was trees, old dense canopy over overhead lines, and old housing. Testing that guess fairly was the hard part, and so was a second question I hadn't asked at first: how far ahead can anyone know?
 
-Partway through I found a related project, [weathernext-outage-forecasting](https://github.com/biplovbhandari/weathernext-outage-forecasting), which forecasts county outages from weather forecasts and evaluates on random days. This one differs where it matters for an honest answer: place features, splits by time and by county, scoring **new** outages separately from ongoing ones, and every input fixed at the moment of the decision.
+Partway through I found a related project, [weathernext-outage-forecasting](https://github.com/biplovbhandari/weathernext-outage-forecasting), which forecasts county outages from weather forecasts and evaluates on random days. This project differs in four ways that change the answer: place features, splits by time and by county, scoring **new** outages separately from ongoing ones, and every input fixed at the moment of the decision.
 
 ![Two county maps of Missouri and Illinois for the evening of 14 March 2025: the risk of a new outage decided at 4 PM from the forecasts available then, highest across eastern and southern Missouri, beside the worst share of customers out between 6 PM and midnight, with the largest outages in east-central and southeastern Missouri. Counties already out are gray.](../assets/storm.mp4?v=1 "The 14–15 March 2025 tornado outbreak, a storm the model never trained on, hour by hour. Left: the risk for the next 6 hours, decided 2 hours before from the forecasts available then. Right: what happened.")
 
@@ -81,7 +81,7 @@ The first published version covered Missouri and Illinois: 216 counties, 1,436 n
 
 With the whole country, the model's settings and inputs were asked again (E55, [Choosing the model](#choosing)). Most of what had been rejected on two states earned a place.
 
-## The question, asked honestly {#question}
+## The question, and what the model may know {#question}
 
 A utility decides at some hour whether to send crews somewhere for the next few hours. So the model makes a decision every hour, for every county, about the six hours that start two hours later: the time it takes to get a crew in place. Every input must be known at that hour:
 
@@ -96,7 +96,7 @@ A utility decides at some hour whether to send crews somewhere for the next few 
 | Place: tree canopy, roads and trees along them, homes, density, size, soil, flood zones, utility, location | fixed |
 
 :::
-It wasn't built this way at first. The first version worked in fixed 6-hour blocks and summarized the weather *during* each block: the strongest gust, the total rain. That's not a bug in the code, and it scored 0.106, 2.4× the official forecasts. But it answers "given the weather that actually happened, which counties lost power?", and nobody has that weather two hours ahead. Moving the weather to before the decision showed how much of the score came from seeing the storm itself:
+It wasn't built this way at first. The first version worked in fixed 6-hour blocks and summarized the weather *during* each block: the strongest gust, the total rain. The code had no bug, and it scored 0.106, 2.4× the official forecasts. But it answered "given the weather that actually happened, which counties lost power?", and nobody has that weather two hours ahead. Moving the weather to before the decision showed how much of the score came from seeing the storm itself:
 
 ::: table-wrap
 | Missouri + Illinois, 6-hour blocks, new ≥ 5% outages, 2025 | PR-AUC |
@@ -108,7 +108,7 @@ It wasn't built this way at first. The first version worked in fixed 6-hour bloc
 | Warnings + outlook alone | 0.044 |
 
 :::
-So the model was rebuilt on an hourly table (15 million county-hours for two states; 162 million for the country), where each decision sees only what came before it, and then given the one thing the first version had for free: what the weather would do in the window. Not the weather that happened, but the HRRR forecast as it was issued, read from the University of Utah's archive of every hourly run.
+So the model was rebuilt on an hourly table (15 million county-hours for two states; 162 million for the country), where each decision sees only what came before it, and then given a forecast of the window's weather: the HRRR forecast as it was issued, read from the University of Utah's archive of every hourly run.
 
 ## Results: two hours ahead {#results}
 
@@ -177,15 +177,15 @@ Every version alerts on the same share of county-hours, its own riskiest 0.75%, 
 
 - **The newest run alone catches a little more, but flickers.** It catches 30.8% against 28.5%, with 65,454 alert spells against 41,914: each new run moves the storm, so alerts switch on and off. Averaging five runs gives steadier alerts that are right more often.
 
-Most alerts are still false alarms, and most outages get no alert. The model says where to look first, not what will happen.
+Most alerts are still false alarms, and most outages get no alert. The model ranks where to look first. It can't say what will happen.
 
 ## Choosing the model on the whole country {#choosing}
 
 Most setting and input decisions had been made on Missouri and Illinois, which have about a seventeenth of the country's new outages (1,436 of 25,362 in 2025). With the whole country, each was asked again (E55 in `docs/experiments.md`), on 2024 only, with the plan written down before any result. Trained on 2020–2023, scored on every 2024 decision with the newest HRRR run's window weather, three seeds per choice, five folds of held-out counties. 2025 wasn't scored until the end.
 
-**The rule.** A change is kept if its gain on 2024 has a 95% storm-day range above zero and at least 2 of 3 seeds are better. Held-out counties are reported, not a gate.
+**The rule.** A change is kept if its gain on 2024 has a 95% storm-day range above zero and at least 2 of 3 seeds are better. Results on held-out counties are reported but don't decide.
 
-### Is it more than weather with thresholds?
+### How much comes from the weather alone
 
 ::: table-wrap
 | 2024, 2 hours ahead | PR-AUC | Share of the model's score |
@@ -369,8 +369,8 @@ This chapter mixes two scopes, and each bullet says which. "Counties it never tr
 
 - **More years of storms helped more than any feature.** Training on 2020–2024 instead of 2024 alone lifted every score by 17–28% on the same 2025 test. Adding 2018–2019 as well, once the counties EAGLE-I wasn't tracking those years were dropped, changed nothing.
 - **On two states, history didn't help; on the country it does.** On Missouri + Illinois, time since a county's last outage, rain in the previous 72 hours, and each county's outage record over three years all added nothing or hurt on the validation year, over five seeds. On the whole country the outage record passes (+2.3% on 2024, +16% on held-out counties).
-- **Place helps for known counties, not new ones.** County size, housing and canopy add 25–34% on the next year but almost nothing on unseen counties: the model learns which counties are fragile more than why.
-- **On two states, tree canopy made the forecast a little better, just not where the map suggests.** Removing it lowered the score by about 3%, with every seed. State by state, it improved the model in Illinois (+3.0%, 3 of 3 seeds) and barely in Missouri (+0.4%), the opposite of the county correlation below. That is a gain in forecast skill, not evidence that trees cause outages.
+- **Place helps for counties the model trained on, and barely for new ones.** County size, housing and canopy add 25–34% on the next year but almost nothing on unseen counties: the model learns which counties are fragile more than why.
+- **On two states, tree canopy made the forecast a little better, mostly in Illinois, the opposite of what the map suggests.** Removing it lowered the score by about 3%, with every seed. State by state, it improved the model in Illinois (+3.0%, 3 of 3 seeds) and barely in Missouri (+0.4%), the opposite of the county correlation below. That is a gain in forecast skill, not evidence that trees cause outages.
 - **Bigger was worse on two states, better on the country.** On Missouri + Illinois, deeper trees or more of them overfit this rare an event, by up to 22%. With nearly 18 times the outages, depth 8 and 1,600 trees gain 15%.
 
 ### Does it hold up?
@@ -391,7 +391,7 @@ was tested (`ml/extra_analyses.py`; results in `ml/results/extra_<name>.csv`):
 - **Other outage sizes and lead times.** The same holds for outages of ≥ 1% and ≥ 10% of customers, and with forecasts at every lead from 0 to 6 hours (2.2–2.3×).
 - **An alert level set in advance.** Fixed at the top 0.75% of 2024's hours, the alert level gives the same 2025 result: alerts on 0.77% of hours, 14.8% real, 29.9% caught.
 
-### Trees matter, just not the way I expected
+### Trees help through the roads
 
 I expected tree-heavy counties to fail more often in storms, and in Missouri they do. But Missouri's most wooded counties are the Ozarks, also remote, hilly and sparsely served, and the model already sees that through housing, density and county size. Given the tree data, it barely improves in Missouri (+0.4%) and improves a little in Illinois (+3.0%), where the few wooded river counties stand out from the farmland around them. Code: `ml/canopy_by_state.py`.
 
@@ -409,7 +409,7 @@ Two different questions hide in "do trees matter?". One is whether wooded counti
 ![Scatter plot of tree canopy against storm hit rate, one dot per county, colored by state: a weak overall trend (r = 0.20), rising with canopy among Missouri counties and flat among Illinois counties.](../assets/canopy-scatter.jpg?v=3 "Canopy against how often a reported storm becomes an outage, 2020–2025. A weak link overall (r = 0.20) that comes from Missouri (+0.43); in Illinois there is essentially none (−0.10). Missouri's most wooded counties are the remote, hilly Ozarks, so terrain and access for repair crews are tangled up with the trees.")
 
 :::
-### Where it works, and where it doesn't {#where}
+### Where it works {#where}
 
 ![Two county maps for 2025, two hours ahead. Left: share of each county's new outages caught in time by the alerts, mostly between 10% and 60%. Right: actual outage windows divided by the sum of predicted probabilities, orange where the model underrated a county and blue where it overrated one; hatched counties had fewer than three new outages.](../assets/accuracy.jpg?v=5 "Per county, 2025, two hours ahead, with alerts on the riskiest 0.75% of county-hours. Left: the share of new outages caught in time. Right: actual outage windows against what the probabilities added up to; orange counties had more than predicted. Northern Illinois had too few outages to judge (hatched). The same view is on the dashboard.")
 
@@ -438,7 +438,7 @@ Two different questions hide in "do trees matter?". One is whether wooded counti
 
 A utility watching a storm already has NWS warnings (severe thunderstorm, tornado, high wind, winter) and SPC's Day 1 convective outlook. Turned into a baseline, they give the historical outage rate for every combination of warnings in force and outlook risk level, learned on 2020–2024 and taken exactly as they stood at each decision. On the whole country they score 0.022 two hours ahead (0.039 on Missouri + Illinois); the model with forecasts scores 4.7× that (4.2–5.3×), and uses the warnings and outlook as inputs too: on their own, the model's weather features beat them only an hour or two ahead, and together they beat both at every lead.
 
-Counting warnings honestly matters. A first version that counted any warning touching the 6-hour block made warnings look nearly twice as good. Of 1,445 new ≥ 5% outage blocks in 2025, 335 had a severe thunderstorm or tornado warning somewhere in the block but only 65 had one in force at its start; the rest were issued as the storm, and often the outage, arrived.
+How warnings are counted changes their score a lot. A first version that counted any warning touching the 6-hour block made warnings look nearly twice as good. Of 1,445 new ≥ 5% outage blocks in 2025, 335 had a severe thunderstorm or tornado warning somewhere in the block but only 65 had one in force at its start; the rest were issued as the storm, and often the outage, arrived.
 
 ### Against weathernext-outage-forecasting's setup (two states)
 
@@ -454,7 +454,7 @@ Compared on the first, 6-hour version of the model, where its setup fits. The re
 :::
 - **1.5–2× their score on every split.** Place and recent-outage features, and shallower trees without class weights, make the difference; the gap is widest on the next year.
 - **Their headline metrics hide it.** On random days their setup reports ROC-AUC 0.77 and, at a 0.5 cut-off, 60% recall, which reads well, but only 2% of those alerts are real (F1 0.04). Class weighting buys recall by flooding the alert list.
-- **Not their model.** They use Google's WeatherNext forecasts at 24–48 h lead in Alabama; this reproduces the method, not their inputs or region.
+- **Different inputs and region.** They use Google's WeatherNext forecasts at 24–48 h lead in Alabama; this reproduces the method, not their inputs or region.
 
 ### Against published research
 
@@ -512,7 +512,7 @@ Each of these produced a plausible-looking wrong answer before it was caught. Th
 ::: pitfall
 `Data · dbt/models/intermediate/int_eaglei__blocks_6h.sql`
 
-### 1. A missing row is not a zero
+### 1. A missing row read as zero outages
 
 EAGLE-I only writes a row for a county that has customers out. No row can mean "no outages", or it can mean the collector was down. In one county the two look identical. Across the whole country they don't: somewhere in the U.S. someone is always without power, so a block with few national snapshots means the system was down.
 
@@ -626,9 +626,9 @@ df["is_onset"] = df["prev_block_pct_out"].notna() & (df["prev_block_pct_out"] < 
 ::: pitfall
 `Evaluation · ml/splits.py`
 
-### 7. The hardest test changed when the data did
+### 7. More training years changed which test was hardest
 
-Splitting region-days at random puts neighbouring counties hit by the same storm on both sides, which I expected to flatter the model most. It didn't. Trained on 2024 alone, the *next year* was the hard test: 0.056 for weather only, against 0.083 on unseen counties. With five training years that gap closed, and counties the model has never seen became the hardest test. Year-to-year differences were mostly a shortage of storms; a new place stays genuinely hard. Every result is reported on both.
+Splitting region-days at random puts neighbouring counties hit by the same storm on both sides, which I expected to flatter the model most. It didn't. Trained on 2024 alone, the *next year* was the hard test: 0.056 for weather only, against 0.083 on unseen counties. With five training years that gap closed, and counties the model has never seen became the hardest test. Year-to-year differences were mostly a shortage of storms; a new place stays hard. Every result is reported on both.
 
 ```
 if kind == "time":                               # train 2020–2024, test 2025
@@ -663,7 +663,7 @@ alert = np.zeros(len(p), dtype=bool); alert[order[:k]] = True
 ::: pitfall
 `Modeling · ml/benchmarks/seeds_ablate.yaml`
 
-### 9. One run's feature importance is an anecdote
+### 9. Feature importance from a single run didn't repeat
 
 With LightGBM on one year of data, removing tree canopy cost 12–22% of next-year PR-AUC, which would have confirmed my starting guess. XGBoost shrank or reversed the effect. Later, rain in the days before a storm looked like a 2–4% gain in a single run. Both were then repeated with five random seeds: canopy's effect held (lower score without it, with every seed, in three of four settings) and rain's didn't (better in some settings, worse in others). Feature decisions are now made on the seed average, against the seed-to-seed spread.
 
@@ -696,7 +696,7 @@ ORDER BY m.region_fips, m.block_start    -- a fixed order: row subsampling depen
 ::: pitfall
 `Modeling · dbt/models/marts/mart_study__region_1h.sql`
 
-### 11. The model saw the storm it was predicting
+### 11. The model used the weather of the hours it predicted
 
 The first version summarized the weather *during* each 6-hour block it scored: the block's strongest gust and total rain. No row leaked into another and every test passed, but the model was answering "given this storm, who loses power?", not "who will lose power?". It scored 0.106; with weather only up to the block's start, 0.043. The hourly table makes the boundary explicit in the window frames: features look only backwards from the decision, labels only forwards from two hours after it.
 
@@ -735,7 +735,7 @@ flagged = p > cut                            # strictly above: ties can't widen 
 ::: pitfall
 `Evaluation · ml/uncertainty.py`
 
-### 13. Hours aren't independent, storm days are
+### 13. Hours within a storm day move together
 
 The test year has 1.72 million decisions, which makes any range computed over them look tiny. But the hours of one storm rise and fall together, and a few storm days decide most of the score. Ranges come from resampling whole storm days, 12 UTC to 12 UTC as SPC counts them, and every model is scored on the same resampled days, so differences between models get their own, much tighter, ranges.
 
@@ -753,7 +753,7 @@ w = counts[i][day_of_row]                                                 # each
 ::: pitfall
 `Data · ml/audit.py`
 
-### 14. Three sources, three clocks?
+### 14. Lining up three sources' clocks
 
 Outages come from EAGLE-I, weather from HRRR, warnings from NWS. If one of them were in local time instead of UTC, every feature would be five or six hours off and nothing would fail. The check: score one raw signal against the label with the signal moved hour by hour. Skill must peak where the signal overlaps the predicted window.
 
@@ -817,23 +817,14 @@ Python, SQL, DuckDB, dbt, pixi, scikit-learn, XGBoost, MLflow, geopandas, raster
 **2025 has been used once.** Every choice was made on 2024, and 2025 was scored once, but one input (wind duration and spread) was first tried on Missouri + Illinois 2025. The clean test is the 2026 blind test. **The live test covers two states.** The frozen live forecast is the two-state model on Missouri and Illinois; the whole-country live model is trained but has no live feed, and no live forecast has been graded yet (EAGLE-I's 2026 data comes out about a year later). **Uneven outage data.** 419 of 3,089 counties are barely covered by EAGLE-I, 19 regions have no outage rows, Connecticut has no results, and states with under 50 new outages in 2025 (DC, Delaware, Rhode Island) can't be judged. **History drifts** upward as the tracker adds utilities (pitfall 16). **Strongest winds.** At gusts of 35 m/s or more, official warnings do better than the model. **Trained on actual weather.** The forecast version is scored on forecasts but learned from what happened, so its chances above about 3% run high (34.7% predicted, 25.0% happened in the riskiest group); a correction fitted on 2024 fixes most of it. **Archive timestamps.** The model uses each hour's weather and outage counts as soon as the hour ends; in practice HRRR analyses arrive about an hour late (the forecast runs already allow two hours). **One weather point per county**, and EAGLE-I coverage that is patchy before 2020.
 
 :::
-## The app (planned) {#app}
+## The app {#app}
 
-The next step is a public county outage-risk map. It isn't built. The plan, from a clickable prototype:
+A first version of the public county map is at [usa/](../usa/). Until the whole-country live feed runs, it shows a saved sample forecast and says so on every page.
 
-- **Now, and the next six hours.** Each county's chance a new outage starts, in windows starting now up to 6 hours ahead. Only the 2-hour model exists today. "Now" needs models at 0 and 1 hour ahead and lacks current outage data (people's reports could stand in, E56).
-- **Find your county.** Search an address or ZIP; the county is the finest unit the data supports.
-- **Low, Elevated, High.** A plain level beside the chance. The cut-offs aren't chosen; whichever they are, each level's 2025 record (how often it was followed by an outage, how many outages it covered) is published with it.
-- **Is your power out?** Opt-in "out" and "back" buttons, stored as county-hour counts, as a signal and a check against EAGLE-I, never as the label the model is graded on. "Back" also gives outage length.
-- **For utilities.** Counties to watch, ranked, with the five-forecast range and the alert flag at the tested level, as CSV.
-- **Defers to warnings.** In the strongest winds the app says official warnings do better, and links to them.
+- **Find your county.** Search by county or ZIP code; the county is the finest unit the data supports.
+- **Elevated and High levels.** A plain level beside the chance, with each level's 2025 record: how often it was followed by an outage, and how many outages it covered.
+- **The scorecard.** Every alert the rule would have sent in 2025 and whether an outage followed, by month and by state. Live alerts are added once the outage data for those hours is out.
+- **Storm replays.** Five 2025 storms hour by hour.
+- **Alert feeds.** Each county has an RSS feed that sends an alert once per storm.
 
-Before it ships: a live feed for the whole country under a new model tag (the two-state blind test stays frozen), a backend for shared reports with a moderation policy, Connecticut's county crosswalk, and the level cut-offs checked on 2025.
-
-::: footer
-Data: U.S. DOE / Oak Ridge National Laboratory EAGLE-I power outage data ([doi:10.13139/ORNLNCCS/1975202](https://doi.org/10.13139/ORNLNCCS/1975202)); NOAA HRRR via [Open-Meteo](https://open-meteo.com) and the University of Utah HRRR archive on AWS; NOAA NCEI Storm Events; NWS warnings and SPC outlooks via the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu); USFS / NLCD Tree Canopy Cover; U.S. Census Bureau ACS, TIGER boundaries and roads; EIA-861 utilities. Map tiles © OpenStreetMap contributors, © CARTO.
-
-Built with [Claude Code](https://www.anthropic.com/claude-code) (Anthropic), which wrote most of the code under my direction.
-
-Ugo Bruzadin Nunes · [github.com/UgoBruzadin/storm-outage-risk](https://github.com/UgoBruzadin/storm-outage-risk) · MIT License
-:::
+Still to build: the live feed for the whole country under a new model tag (the two-state blind test stays frozen), "Is your power out?" reports with a backend and a moderation policy, and Connecticut's county crosswalk. In the strongest winds, the app should point to official warnings, which do better there.
