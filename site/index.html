@@ -318,6 +318,15 @@ svg { display: block; width: 100%; height: auto; overflow: visible; }
   <p class="note"><span data-t="storm.display"></span> <span data-t="storm.zoom_hint"></span></p>
 </section>
 
+<section class="slide" id="value">
+  <p class="kicker" data-t="value.kicker"></p>
+  <h2 id="value-title"></h2>
+  <p class="lead" data-t="value.lead"></p>
+  <svg id="value-chart" role="img" aria-label="Net value in 2025 of staging repair crews on each forecast, lower 48, with 95% ranges"></svg>
+  <p class="callout" id="value-versus"></p>
+  <p class="note" id="value-note"></p>
+</section>
+
 <section class="slide" id="data">
   <p class="kicker" data-t="data.kicker"></p>
   <h2 data-t="data.title"></h2>
@@ -688,6 +697,7 @@ Promise.all([
   pipeline(data);
   // charts drawn at their real width (text stays legible on phones); redrawn, finished, on resize
   const charts = [
+    ["#value-chart", () => valueChart(data)],
     ["#heartbeat", animate => heartbeat(data, animate)],
     ["#persistence", animate => persistence(data, animate)],
     ["#timeline", animate => timeline(data, animate)],
@@ -701,7 +711,9 @@ Promise.all([
     ["#holds-chart", animate => holdsUp(data, animate)],
     ["#map-place", animate => trees(data, features, states, fc, animate)],
   ];
-  charts.forEach(([, draw]) => draw(true));
+  // motion only where it carries meaning: the storm replay, the data pipeline and the maps; the rest draw finished
+  const ANIMATED = new Set(["#map-acc", "#map-place"]);
+  charts.forEach(([sel, draw]) => draw(ANIMATED.has(sel)));
   const redraw = () => charts.forEach(([sel, draw]) => { d3.select(sel).selectAll("*").remove(); draw(false); });
   let lastWidth = innerWidth;
   addEventListener("resize", () => {
@@ -1175,6 +1187,41 @@ function holdsUp(data, animate) {
   if (holdsSeen) play(); else onEnter(document.querySelector("#holds"), play);
 }
 
+
+// the cost slide: net value of staging crews on each forecast, lower 48, 2025, with 95% storm-day ranges (no motion)
+function valueChart(data) {
+  const v = data.value;
+  if (!v) { document.querySelector("#value").hidden = true; return; }
+  const M = d => "$" + fmt(Math.round(d / 1e6)) + "M", row = k => v.rows.find(r => r.key === k), m = row("model");
+  const W = widthOf("#value-chart"), narrow = W < 600, left = narrow ? 0 : 250, labelH = narrow ? 20 : 0;
+  const bh = 22, rowH = labelH + bh + 16, order = ["model", "official", "weather", "perfect"];
+  document.querySelector("#value-title").innerHTML = T("value.title", { net: fmt(Math.round(m.net / 1e6)) });
+  document.querySelector("#value-versus").innerHTML = T("value.versus", { official: fmt(Math.round(row("official").net / 1e6)),
+    diff: fmt(Math.round(v.vs_official.diff / 1e6)), lo: M(v.vs_official.lo), hi: M(v.vs_official.hi),
+    ahead: pct(v.vs_official.ahead) });
+  const sc = v.scenarios.map(r => r.net);
+  document.querySelector("#value-note").innerHTML = T("value.note", { cut: pct(v.scenario.cut),
+    per_crew: fmt(v.scenario.customers_per_crew), pool: pct(v.scenario.pool_share), smin: M(d3.min(sc)),
+    smax: M(d3.max(sc)), neg: v.states_negative, staged: v.states_staged });
+  const lo = Math.min(0, d3.min(v.rows, r => r.lo)), hi = d3.max(v.rows, r => r.hi);
+  const x = d3.scaleLinear().domain([lo, hi]).range([0, W - left - 70]);
+  const svg = d3.select("#value-chart").attr("viewBox", "0 0 " + W + " " + order.length * rowH);
+  const g = svg.selectAll("g.row").data(order.map(row)).join("g").attr("class", "row")
+    .attr("transform", (d, i) => "translate(" + left + "," + i * rowH + ")");
+  const color = d => (d.key === "model" ? "var(--accent)" : d.key === "official" ? "var(--other)" : d.key === "weather" ? "var(--muted)" : "var(--idle)");
+  g.append("text").attr("class", "label").attr("x", narrow ? 0 : -14).attr("y", narrow ? 14 : bh / 2 + 5)
+    .attr("text-anchor", narrow ? "start" : "end").style("font-size", narrow ? "14px" : "15px")
+    .style("font-weight", d => (d.key === "model" ? 700 : 600)).text(d => Tp(`value.labels.${d.key}`));
+  g.append("rect").attr("y", labelH).attr("height", bh).attr("rx", 3).attr("fill", color)
+    .attr("x", d => x(Math.min(0, d.net))).attr("width", d => Math.max(2, Math.abs(x(d.net) - x(0))));
+  const mid = labelH + bh / 2;
+  g.append("line").attr("y1", mid).attr("y2", mid).attr("x1", d => x(d.lo)).attr("x2", d => x(d.hi))
+    .attr("stroke", "var(--ink-2)").attr("stroke-width", 1.5);
+  [d => x(d.lo), d => x(d.hi)].forEach(fx => g.append("line").attr("x1", fx).attr("x2", fx)
+    .attr("y1", mid - 6).attr("y2", mid + 6).attr("stroke", "var(--ink-2)").attr("stroke-width", 1.5));
+  g.append("text").attr("class", "label").attr("x", d => x(d.hi) + 8).attr("y", mid + 5)
+    .style("font-size", "14px").style("font-weight", d => (d.key === "model" ? 700 : 400)).text(d => M(d.net));
+}
 
 // rows of paired horizontal bars, with each row's label on the left (above the bars on phones)
 function barRows(sel, section, rows, domainMax, format, animate) {

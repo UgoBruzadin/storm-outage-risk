@@ -118,4 +118,7 @@ Environmental Mesonet; NOAA Storm Events; USFS / NLCD tree canopy; U.S. Census B
 boundaries); USDA NRCS soil; FEMA flood zones; EIA-861 utilities. Full list with URLs:
 [docs/data-dictionary.md](docs/data-dictionary.md#where-the-data-comes-from).
 
+Built with [Claude Code](https://www.anthropic.com/claude-code) (Anthropic), which wrote most of the code under my
+direction.
+
 Ugo Bruzadin Nunes · MIT License

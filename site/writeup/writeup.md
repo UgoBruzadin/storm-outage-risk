@@ -59,7 +59,7 @@ When a storm moves through, which US counties will lose power in the next few ho
 - [How sure is it?](#sure)
 - [What it learned](#findings)
 - [How it compares](#compare)
-- [What it could be worth: a scenario](#value)
+- [What it could be worth](#value)
 - [Pitfalls, with code](#pitfalls)
 - [How it's built](#built)
 - [Limitations](#limits)
@@ -460,46 +460,50 @@ Compared on the first, 6-hour version of the model, where its setup fits. The re
 
 The closest operational work is the University of Connecticut and Eversource outage prediction model, running since 2015: machine-learning ensembles over high-resolution weather forecasts, vegetation, land cover and infrastructure, predicting outage counts up to three days ahead (Cerrai et al., 2019, *IEEE Access*; Watson et al., 2020, *The Journal of Engineering*), extended to communities across the Eastern U.S. (Taylor et al., 2023, *Energy Reports*). Earlier work modeled hurricane outages with generalized additive models and random forests (Han, Guikema & Quiring, 2009, *Risk Analysis*, and later work by Nateghi and colleagues). Those studies predict outage counts for a single utility's territory, mostly for named storms, with utility data this project doesn't have, so their scores aren't comparable. What this project adds is a public-data, multi-utility, county-level version for everyday convective and winter storms, evaluated on a future year and on new outages only.
 
-## What it could be worth: a scenario {#value}
+## What it could be worth {#value}
 
 ::: note
-**A scenario, not measured savings.** This chapter combines published outage costs with two assumptions nobody has measured here: how much a staged crew shortens an outage, and what staging costs. The model's forecasts don't establish either. Read the dollars as "what it could be worth if those assumptions hold", not as a return on investment. **Missouri and Illinois only.** The assumptions were sized for two states' utilities, so the whole-country version isn't quoted.
+**An estimate built on assumptions.** It combines published outage costs and public wage, price and utility data with one thing nobody has measured: how much a crew waiting nearby shortens an outage. So it runs over a range of values for that, and every total carries a range over 2025's storm days.
 
 :::
 
-A better score only matters if it changes a decision. The decision here: two hours before a storm window, a utility can send repair crews to wait in a county. Staging costs money every time. It pays off only if that county then loses power, because restoration starts sooner and customers are out for less time. So the question is: if a utility had staged crews wherever each forecast pointed in 2025, how much would it have saved?
+A better score only matters if it changes a decision. Here the decision is whether to send repair crews to wait near a county before a storm window. Crews on standby cost money every time. They pay off when the county then loses power, because restoration starts sooner. I asked what each forecast would have been worth in 2025 if utilities had staged crews wherever it pointed, by one rule for every forecast.
 
-![Estimated net savings in 2025 from staging crews two hours ahead, four scenarios each: perfect foresight 18.0 to 113.7 million dollars, the model with the last five HRRR forecasts 0.7 to 24.4 million, the model with weather observed so far from a loss of 2.1 million to a gain of 28.2 million, and warnings plus outlook from a loss of 19.2 million to a loss of 3.2 million.](../assets/value.jpg?v=3)
-
-Turning outages into dollars takes four inputs. Two come from published data, two are assumptions, so the estimate is a range over four scenarios.
+**The estimate: about \$365 million across the lower 48 in 2025** (95% range \$222–527 million), when a waiting crew shortens an outage by 10% and one crew handles 1,000 customers out. By the same rule, warnings + outlook would have been worth about \$200 million (\$21–514 million), and perfect foresight \$1.5 billion.
 
 ::: table-wrap
-| Input | Value | Source |
-|----|----|----|
-| What an outage costs a customer, by length | home: about \$6 for 1 hour, \$14 for 8; small business: about \$630 and \$3,500; large business: about \$6,000 and \$28,000 | Berkeley Lab's Interruption Cost Estimate (ICE) models |
-| Customer mix | 88% homes, 11% small and 1% large businesses | about the U.S. mix by customer count (EIA) |
-| How much a staged crew shortens an outage | 10% or 25% | assumption |
-| Cost of staging a crew in a county for 6 hours | \$5,000 or \$20,000 | assumption |
-
-:::
-Each outage's length and the number of customers affected come from EAGLE-I. A crew is staged for an alert spell (consecutive alerted hours in a county), from two hours after its first alert to the end of its last window, and charged for every 6 hours of that, rounded up. It is ready for any new outage that starts in that span. Every forecast stages by the same rule, set on 2020–2024 data only: stage when its probability times the county's average avoidable loss per new outage is at least the staging cost.
-
-::: table-wrap
-| Net savings in 2025 | Shortened 10%, \$5k | 10%, \$20k | 25%, \$5k | 25%, \$20k |
+| Net value, lower 48, 2025 | Shortened 10%, 1 crew per 1,000 out | 10%, 1 per 3,000 | 25%, 1 per 1,000 | 25%, 1 per 3,000 |
 |----|----|----|----|----|
-| Perfect foresight (the ceiling) | \$39.6M | \$18.0M | \$113.7M | \$92.2M |
-| Model + last five HRRR forecasts | **\$4.1M** | **\$0.7M** | **\$24.4M** | **\$6.0M** |
-| Model, weather observed so far | \$4.8M | −\$2.1M | \$28.2M | \$7.5M |
-| Warnings + outlook | −\$3.2M | −\$6.1M | −\$16.8M | −\$19.2M |
+| Perfect foresight (the ceiling) | \$1,517M | \$1,745M | \$4,403M | \$4,841M |
+| Model + last five HRRR forecasts | **\$365M** (222–527) | **\$568M** (359–802) | **\$1,394M** (900–1,946) | **\$1,992M** (1,339–2,705) |
+| Model, weather observed so far | \$197M (98–308) | \$386M (216–568) | \$979M (602–1,416) | \$1,657M (1,055–2,300) |
+| Warnings + outlook | \$200M (21–514) | \$274M (55–607) | \$658M (103–1,575) | \$1,051M (191–2,272) |
 
 :::
-- **The estimate: about \$1–24 million in 2025** across Missouri and Illinois, positive in every scenario. Acting on the official forecasts by the same rule loses money in every scenario: they point at too many places.
-- **The rule is close to the best it could be.** Given each forecast's best cutoff in hindsight, chosen on 2025 itself, the version without forecasts already finds the best one in three of four scenarios (\$28.2M in the 25%, \$5k scenario); the official forecasts would save \$11.3M at best, and only in that scenario.
-- **Businesses carry the value.** Counting only what outages cost households, staging never pays, even with perfect foresight: a home loses about \$14 in an 8-hour outage. Almost all the avoided cost is businesses', so the estimate moves with the customer mix.
-- **Forecasts add skill, not dollars.** The forecast version ranks new outages better, but it is worth about the same as the version without forecasts: its extra skill is mostly on medium-risk calls, which the staging rule rarely acts on. Its probabilities run a little high above 20% (see How sure is it?); a calibration fitted on 2024 forecasts changed the estimate little (−\$0.3M to \$25.0M), so the raw probabilities are used.
-- **What the estimate is not.** It counts customers' losses, not the utility's own costs, and it covers one year.
+> 2025 dollars. In brackets: 95% range when 2025's storm days are resampled. 10% of each state's line workers can be on standby at once. The model's chances are calibrated on 2024 forecasts before being turned into decisions.
 
-Code: `ml/value_hourly.py` and `ml/calibrate_forecasts.py`; results in `ml/results/value_hourly_2025.csv` and `value_forecasts_2025.csv`.
+- **The model comes out ahead of the official forecasts, but not clearly.** Compared day for day on the same resampled storm days, it is worth \$166 million more than warnings + outlook in the first scenario, with a range from −\$152 million to +\$384 million; it is ahead in 87% of the resamples (95–96% when crews shorten outages by 25%). A year's value rests on a few large storms.
+- **It pays for itself if waiting crews shorten outages by about 5%.** With staging planned for a 10% cut, customers' avoided losses cover the standby cost once crews actually manage 4.4–4.9%. Planned for 25%, they need 10–11%.
+- **It isn't positive everywhere.** The model staged crews in 46 of 49 states in the first scenario and lost money in 7: Delaware, Florida, Louisiana, Massachusetts, New Mexico, Utah and Wyoming.
+- **Businesses carry the value.** A home loses little in an outage; almost all the avoided cost is businesses'. So the estimate moves with each county's mix of homes and businesses.
+
+How it's computed, per county and state:
+
+::: table-wrap
+| Input | How | Source |
+|----|----|----|
+| What an outage costs its customers | the ICE outage-cost models, with each county's mix of homes, small and large businesses, its household income, and its state's typical large-business size, inside the range the surveys covered | Berkeley Lab ICE (Sullivan et al. 2015); EIA-861 2024 utilities and their counties; Census ACS 2024 |
+| What a crew-hour costs | 4 line workers at the state's mean wage, ×2 for benefits and overtime, plus \$60 for trucks and lodging at the state's price level | BLS OEWS May 2025; BEA Regional Price Parities 2024 |
+| Crews an outage needs | the county's typical customers out per new outage, 2020–2024, ÷ 1,000 or 3,000 | EAGLE-I |
+| How many crews can wait | 10% of the state's line workers; when more counties qualify, those with the most expected value per crew go first | BLS OEWS |
+| Dollar year | everything in 2025 dollars: ICE costs from 2013 dollars (×1.38), utility revenue from 2024 | BLS CPI-U |
+
+:::
+Every forecast stages by the same rule, set on 2020–2024 data only: wait in a county when its chance times the county's average avoidable loss per new outage is at least the cost of the crews it needs. A crew is ready for a new outage that starts 2 to 7 hours after a decision to stage there.
+
+**Check against the earlier two-state estimate.** The first version of this estimate, for Missouri and Illinois only, gave \$1–24 million. Run on those two states, the new method gives \$5.3 million (crews shortening outages 10%) and \$27.4 million (25%). Switching the old assumptions to the new ones one at a time, the county customer mix lowers the value most (about 40%), and putting everything in 2025 dollars raises it most (by 60–80%).
+
+Code: `ingest/fetch_value_inputs.py`, `ml/value_states.py`, `ml/value_check_two_states.py`; results in `ml/results/value_ranges_2025.csv`, `value_states_2025.csv`, `value_breakeven_2025.csv` and `value_check_two_states_2025.csv`. Plan and caveats: `docs/value-plan.md`.
 
 ## Pitfalls, with code {#pitfalls}
 
@@ -828,6 +832,8 @@ Before it ships: a live feed for the whole country under a new model tag (the tw
 
 ::: footer
 Data: U.S. DOE / Oak Ridge National Laboratory EAGLE-I power outage data ([doi:10.13139/ORNLNCCS/1975202](https://doi.org/10.13139/ORNLNCCS/1975202)); NOAA HRRR via [Open-Meteo](https://open-meteo.com) and the University of Utah HRRR archive on AWS; NOAA NCEI Storm Events; NWS warnings and SPC outlooks via the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu); USFS / NLCD Tree Canopy Cover; U.S. Census Bureau ACS, TIGER boundaries and roads; EIA-861 utilities. Map tiles © OpenStreetMap contributors, © CARTO.
+
+Built with [Claude Code](https://www.anthropic.com/claude-code) (Anthropic), which wrote most of the code under my direction.
 
 Ugo Bruzadin Nunes · [github.com/UgoBruzadin/storm-outage-risk](https://github.com/UgoBruzadin/storm-outage-risk) · MIT License
 :::
