@@ -9,9 +9,13 @@ Per county (region) c in state s:
                2020-2024, / CUSTOMERS_PER_CREW (at least 1)
   rate_s       one crew-hour: CREW_SIZE line workers at the state's mean wage (BLS OEWS 2025) / 2,080 hours,
                x LOADING (benefits, overtime, supervision), + TRUCK_LODGING, scaled by the state's price level (BEA)
-  loss         what a new outage costs its customers: Berkeley Lab ICE models (ml/value.py), with the state's
-               customer mix (EIA-861 2024: residential, commercial -> small C&I, industrial -> large C&I) and the
-               county's household income relative to the US median (ACS 2024) in the residential model
+  loss         what a new outage costs its customers: Berkeley Lab ICE models (ml/value.py), with the county's
+               customer mix (EIA-861 2024 utilities serving it; the state's where none matched: residential,
+               commercial -> small C&I, industrial -> medium/large C&I), the county's household income relative to
+               the US median (ACS 2024) in the residential model, and the state's MWh per industrial customer in
+               the medium/large C&I model, held inside the survey's range (LARGE_MWH_LOG)
+  dollars      every figure in 2025 dollars (CPI-U): ICE costs are 2013 dollars, EIA revenue 2024 dollars, BLS wages
+               2025 dollars
   avoidable    loss(length) - loss((1 - cut) x length): what a staged crew saves if it shortens the outage by cut
   L_c          the county's average avoidable loss per new outage, 2020-2024 (state average where it had none)
 
@@ -31,16 +35,25 @@ Two ledgers, kept apart:
 Every result is per state; the lower-48 rows are sums of states. The restoration cut isn't known, so it runs over a
 grid. Break-even: with staging planned for one cut, the cut crews must actually achieve for it to pay.
 
+Ranges: a year's value rests on a few storms, so every total gets a 95% range over 2025's storm days resampled (12 to
+12 UTC, as the scores' ranges; ml/uncertainty.py). Outages count on their onset's day, a spell's cost on its first
+decision's day. The same resamples serve every forecast, so the model is also compared with warnings + outlook day
+for day (paired): the range of the difference, and the share of resamples in which the model is ahead.
+
 Usage: pixi run python -m ml.value_states   (needs ingest/fetch_value_inputs.py and the cached 2025 predictions)
-Writes ml/results/value_states_2025.csv (every state, scenario, forecast and cut; avoided_if_<c> = what the same
-staging would have avoided had crews saved c instead) and value_breakeven_2025.csv (planned cut -> the cut crews must
-actually achieve for staging to pay).
+Writes ml/results/value_ranges_2025.csv (every state and the lower 48, per scenario and forecast: net value and
+its range, and the paired difference from warnings + outlook), ml/results/value_states_2025.csv (every state,
+scenario, forecast and cut; avoided_if_<c> = what the same staging would have avoided had crews saved c instead)
+and value_breakeven_2025.csv (planned cut -> the cut crews must actually achieve for staging to pay).
 """
+import json
+
 import numpy as np
 import pandas as pd
 from scipy.stats import norm
 
 from ml import data
+from ml.uncertainty import day_weights, interval, storm_day
 from ml.value import ICE, ice_cost
 from ml.value_hourly import outages
 
@@ -55,11 +68,26 @@ TRUCK_LODGING = 60.0                      # $ per crew-hour for trucks, fuel, lo
 CUSTOMERS_PER_CREW = [1_000, 3_000]       # customers out per crew a staged outage needs
 POOL_SHARE = [0.10, 0.25, None]           # share of a state's line workers free to stage; None = no limit (a check)
 CUTS = [0.02, 0.05, 0.10, 0.15, 0.20, 0.25, 0.35, 0.50]   # share of outage length a staged crew saves
-ICE_INCOME = 69_243                       # the ICE residential survey's average household income
+ICE_INCOME = 69_243                       # the ICE residential survey's average household income (2013 dollars)
+# ln(annual MWh) of a medium/large C&I customer: the state's average industrial customer, held inside the survey's
+# minimum and 75th percentile (Sullivan et al. 2015, table 3-1: 3.9 to 7.9, mean 6.6). A state's average is
+# pulled up by a few huge plants (Tennessee: ln 10.1), and the model's costs rise with size past what was surveyed.
+LARGE_MWH_LOG = (3.9, 7.9)
+DOLLAR_YEAR = "2025"
+PAIRED_WITH = "Warnings + outlook"
 
 FORECASTS = {"Model + five HRRR runs, calibrated": "p_cal", "Model + five HRRR runs": "p_mean",
              "Model, weather so far": "forecast-ready", "Warnings + outlook": "warnings + outlook",
              "Perfect foresight": "y"}
+
+
+def cpi_factor(year):
+    """CPI-U ratio taking `year` dollars to DOLLAR_YEAR dollars."""
+    cpi = json.loads((PLACE / "value_cpi.json").read_text())
+    return cpi[DOLLAR_YEAR]["cpi"] / cpi[str(year)]["cpi"]
+
+
+ICE_TO_2025 = None                        # set in main (needs the downloaded CPI)
 
 
 def state_inputs():
@@ -67,9 +95,18 @@ def state_inputs():
     s["rate"] = CREW_SIZE * s.line_wage_mean / 2080 * LOADING + TRUCK_LODGING * s.rpp / 100
     total = s[["cust_res", "cust_com", "cust_ind"]].sum(axis=1)
     s["mix_res"], s["mix_com"], s["mix_ind"] = s.cust_res / total, s.cust_com / total, s.cust_ind / total
-    s["revenue_per_customer_hour"] = s.utility_revenue / total / 8760
+    s["revenue_per_customer_hour"] = s.utility_revenue / total / 8760 * cpi_factor(2024)
     s["customers"] = total
+    s["large_mwh_log"] = np.clip(np.log(s.mwh_per_ind), *LARGE_MWH_LOG)
     return s
+
+
+def region_mix(regions):
+    """Customer mix per region from its counties (value_county.csv); NaN where no county had a matched utility."""
+    county = pd.read_csv(PLACE / "value_county.csv", dtype={"county_fips": str}).set_index("county_fips")
+    cols = ["mix_res", "mix_com", "mix_ind"]
+    rows = {r: county.reindex(r.split("+"))[cols].mean() for r in regions}
+    return pd.DataFrame(rows).T
 
 
 def region_income(regions):
@@ -93,16 +130,23 @@ def residential_cost(minutes, income):
 
 
 def outage_cost(ev, minutes):
-    """Customer cost of each outage in `ev` if it lasted `minutes`: the state mix, the county's income."""
+    """Customer cost of each outage in `ev` if it lasted `minutes`, in 2025 dollars: the county's mix and income,
+    the state's large-customer size."""
     income = ICE_INCOME * ev.rel_income.to_numpy()
     per_customer = (ev.mix_res * residential_cost(minutes, income) + ev.mix_com * ice_cost("small_ci", minutes)
-                    + ev.mix_ind * ice_cost("large_ci", minutes))
-    return ev.affected * per_customer
+                    + ev.mix_ind * ice_cost("large_ci", minutes, ev.large_mwh_log.to_numpy()))
+    return ev.affected * per_customer * ICE_TO_2025
 
 
-def prepare(ev, states, rel_income):
+def prepare(ev, states, rel_income, mix):
+    """Each outage with its county's inputs: the county mix where known, else the state's."""
     ev = ev.assign(state_fips=ev.region_fips.str[:2])
-    ev = ev.join(states[["mix_res", "mix_com", "mix_ind", "revenue_per_customer_hour"]], on="state_fips")
+    ev = ev.join(states[["mix_res", "mix_com", "mix_ind", "revenue_per_customer_hour", "large_mwh_log"]],
+                 on="state_fips")
+    county = mix.reindex(ev.region_fips.to_numpy())
+    known = county.notna().all(axis=1).to_numpy()
+    for c in ["mix_res", "mix_com", "mix_ind"]:
+        ev[c] = np.where(known, county[c].to_numpy(), ev[c].to_numpy())
     return ev.assign(rel_income=ev.region_fips.map(rel_income).fillna(1.0))
 
 
@@ -123,16 +167,19 @@ def stage(cand, pool):
     return cand[used <= cand.pool]
 
 
-def spells_cost(staged):
-    """Staging cost of the spells (runs of consecutive staged hours per county): crews x rate x held hours."""
-    if staged.empty:
-        return 0.0, 0, 0.0
+def spells(staged):
+    """The spells (runs of consecutive staged hours per county): first hour, cost (crews x rate x held hours),
+    crew-hours."""
     s = staged.sort_values(["region_fips", "block_start"])
     new = s.groupby("region_fips").block_start.diff() != pd.Timedelta(hours=1)
-    spell = new.cumsum()
-    g = s.groupby(spell).agg(n=("block_start", "size"), crews=("crews", "first"), rate=("rate", "first"))
+    g = s.groupby(new.cumsum()).agg(first=("block_start", "first"), n=("block_start", "size"),
+                                    crews=("crews", "first"), rate=("rate", "first"))
     held = g.n + WINDOW - 1                     # from first + 2 h to last + 8 h
-    return float((g.crews * g.rate * held).sum()), len(g), float((g.crews * held).sum())
+    return g.assign(cost=g.crews * g.rate * held, crew_hours=g.crews * held)
+
+
+def day_index(hours, first_day):
+    return (storm_day(pd.Series(hours)) - first_day).dt.days.to_numpy()
 
 
 def ready(staged, ev):
@@ -144,13 +191,25 @@ def ready(staged, ev):
 
 
 def main():
+    global ICE_TO_2025
+    ICE_TO_2025 = cpi_factor(2013)
     states = state_inputs()
     pred = predictions()
     pred["state_fips"] = pred.region_fips.str[:2]
     regions = pred.region_fips.unique()
-    rel_income = region_income(regions)
-    hist = prepare(outages(TRAIN_YEARS), states, rel_income)
-    test = prepare(outages([TEST_YEAR]).reset_index(drop=True), states, rel_income)
+    rel_income, mix = region_income(regions), region_mix(regions)
+    print(f"ICE 2013 -> {DOLLAR_YEAR} dollars x{ICE_TO_2025:.3f}; county mix known for "
+          f"{int(mix.notna().all(axis=1).sum()):,} of {len(regions):,} regions", flush=True)
+    hist = prepare(outages(TRAIN_YEARS), states, rel_income, mix)
+    test = prepare(outages([TEST_YEAR]).reset_index(drop=True), states, rel_income, mix)
+    first_day = storm_day(pd.Series([pred.block_start.min()]))[0]
+    n_days = int(day_index(pred.block_start.max(), first_day)[0]) + 1
+    st_index = {st: i for i, st in enumerate(states.index)}
+    test_day = np.clip(day_index(test.onset, first_day), 0, n_days - 1)
+    test_st = test.state_fips.map(st_index).fillna(-1).astype(int).to_numpy()
+    if (test_st < 0).any():
+        raise SystemExit(f"2025 outages in states without inputs: {sorted(set(test.state_fips[test_st < 0]))}")
+    by_day = {}                     # (forecast, customers per crew, pool, cut) -> (avoided, cost) [state, day]
     missing = sorted(set(pred.state_fips) - set(states.index))
     if missing:
         raise SystemExit(f"no state inputs for {missing}: run ingest/fetch_value_inputs.py")
@@ -184,8 +243,13 @@ def main():
                         cand = cand.join(pool, on="state_fips")
                     staged = stage(cand, pool)
                     is_ready = ready(staged, test)
+                    avoided_day = np.zeros((len(st_index), n_days))
+                    np.add.at(avoided_day, (test_st[is_ready], test_day[is_ready]), test_av[is_ready])
+                    cost_day = np.zeros((len(st_index), n_days))
                     for st, g in staged.groupby("state_fips"):
-                        cost, n_spells, crew_hours = spells_cost(g)
+                        sp = spells(g)
+                        np.add.at(cost_day[st_index[st]], day_index(sp["first"], first_day), sp.cost.to_numpy())
+                        cost, n_spells, crew_hours = float(sp.cost.sum()), len(sp), float(sp.crew_hours.sum())
                         m = (test.state_fips == st).to_numpy()
                         r = m & is_ready
                         rows.append(_row(name, per_crew_customers, pool_share, cut, st, states, cost, n_spells,
@@ -195,10 +259,14 @@ def main():
                         m = (test.state_fips == st).to_numpy()
                         rows.append(_row(name, per_crew_customers, pool_share, cut, st, states, 0.0, 0, 0.0,
                                          0.0, 0.0, 0, int(m.sum())) | {f"avoided_if_{c:g}": 0.0 for c in CUTS})
+                    by_day[(name, per_crew_customers, "no limit" if pool_share is None else pool_share, cut)] = (
+                        avoided_day, cost_day)
             print(f"customers/crew {per_crew_customers}, cut {cut:.0%}: done", flush=True)
 
     out = pd.DataFrame(rows)
     out.to_csv(RESULTS / "value_states_2025.csv", index=False, float_format="%.6g")
+    ranges(by_day, list(states.index), states.state_abbr, n_days).to_csv(
+        RESULTS / "value_ranges_2025.csv", index=False, float_format="%.6g")
     breakeven(out).to_csv(RESULTS / "value_breakeven_2025.csv", index=False, float_format="%.4g")
 
 
@@ -212,6 +280,28 @@ def _row(name, per_crew_customers, pool_share, cut, st, states, cost, n_spells, 
             "utility_revenue_back": revenue, "net": avoided - cost, "net_per_customer": (avoided - cost) / customers,
             "staging_per_customer_month": cost / customers / 12,
             "bill_res_month": states.bill_res_month[st]}
+
+
+def ranges(by_day, state_fips, abbr, n_days):
+    """Net value with a 95% range over resampled storm days, per state and summed over the lower 48; and, paired on
+    the same resamples, the difference from warnings + outlook."""
+    counts, _ = day_weights(np.arange(n_days))
+    rows = []
+    for (name, cpc, pool, cut), (avoided, cost) in by_day.items():
+        ref = by_day.get((PAIRED_WITH, cpc, pool, cut))
+        net, net_ref = avoided - cost, ref[0] - ref[1]
+        scopes = [(abbr[st], net[i], net_ref[i], avoided[i], cost[i]) for i, st in enumerate(state_fips)]
+        scopes.append(("lower 48", net.sum(0), net_ref.sum(0), avoided.sum(0), cost.sum(0)))
+        for scope, n, nr, a, c in scopes:
+            boot, diff = counts @ n, counts @ (n - nr)
+            lo, hi = interval(boot)
+            dlo, dhi = interval(diff)
+            rows.append({"forecast": name, "customers_per_crew": cpc, "pool_share": pool, "cut": cut,
+                         "state": scope, "customers_avoided": a.sum(), "staging_cost": c.sum(), "net": n.sum(),
+                         "net_lo": lo, "net_hi": hi, "net_positive_share": float(np.mean(boot > 0)),
+                         "vs_warnings": (n - nr).sum(), "vs_warnings_lo": dlo, "vs_warnings_hi": dhi,
+                         "vs_warnings_ahead_share": float(np.mean(diff > 0))})
+    return pd.DataFrame(rows)
 
 
 def breakeven(out):

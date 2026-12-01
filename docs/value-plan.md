@@ -1,7 +1,7 @@
 # What forecasts could be worth, lower 48: the redesigned estimate
 
-Status (2026-11-26): steps 1–4 are built (`ingest/fetch_value_inputs.py`, `ml/value_states.py`); steps 5–7 are next.
-Nothing from it is on the site yet.
+Status (2026-12-01): built and run, with storm-day ranges, county customer mixes, one dollar year and the two-state
+check. On the site (deck "What it's worth", write-up "What it could be worth").
 
 ## Why the old estimate had to go
 
@@ -55,65 +55,62 @@ cut 2, 5, 10, 15, 20, 25, 35 and 50%. Forecasts: the model with five HRRR runs (
 with weather so far, warnings + outlook, and perfect foresight. Outputs: `ml/results/value_states_2025.csv` (every
 row) and `value_breakeven_2025.csv` (per state, forecast and scenario).
 
-## First look (one scenario, before review)
+## Results (lower 48, 2025, 2025 dollars, pool 10% of line workers)
 
-Cut 10%, 1,000 customers per crew, pool 10% of line workers, lower 48 summed over states:
+Net value (customers' avoided losses − standby cost), with the 95% range over resampled storm days
+(`ml/results/value_ranges_2025.csv`):
 
-| Forecast | Outages a crew was ready for | Staging cost | Customers' avoided losses | Net |
+| Forecast | 10%, 1 crew / 1,000 out | 10%, 1 / 3,000 | 25%, 1 / 1,000 | 25%, 1 / 3,000 |
 |---|---|---|---|---|
-| Perfect foresight | 24,501 | $275 M | $1,330 M | $1,056 M |
-| Model + five HRRR runs, calibrated | 4,243 | $229 M | $458 M | $229 M |
-| Model + five HRRR runs, raw | 5,102 | $299 M | $499 M | $201 M |
-| Model, weather so far | 3,024 | $194 M | $276 M | $81 M |
-| Warnings + outlook | 248 | $60 M | $197 M | $137 M |
+| Perfect foresight | $1,517 M (1,170–2,000) | $1,745 M | $4,403 M | $4,841 M |
+| Model + five HRRR runs, calibrated | **$365 M (222–527)** | $568 M (359–802) | $1,394 M (900–1,946) | $1,992 M (1,339–2,705) |
+| Model + five HRRR runs, raw | $339 M (190–505) | $543 M | $1,354 M | $1,984 M |
+| Model, weather so far | $197 M (98–308) | $386 M (216–568) | $979 M (602–1,416) | $1,657 M (1,055–2,300) |
+| Warnings + outlook | $200 M (21–514) | $274 M (55–607) | $658 M (103–1,575) | $1,051 M (191–2,272) |
 
-What it shows, before any of it is checked:
+- **Model vs warnings + outlook, paired on the same resampled days:** +$166 M (−$152 to +$384 M), ahead in 87% of
+  resamples at 10% / 1,000; +$294 M (−$28 to +$524 M), 96%, at 10% / 3,000; at 25%, ahead in 96%. Positive in
+  every scenario, never with a range clear of zero. A year's value rests on a few large storms.
+- **Break-even** (`value_breakeven_2025.csv`), staging planned for 10%: the calibrated model pays if crews actually
+  shorten outages by 4.4–4.9%; planned for 25%, 10.1–11.2%. Warnings + outlook: 3.7–5.4% and 13.4–15.4%.
+- **By state** (10%, 1,000, calibrated): staged in 46 of 49, negative in 7 (DE, FL, LA, MA, NM, UT, WY).
+- **Calibration helps:** the calibrated model stages less than the raw one and nets more at every cut up to 25%
+  (by $9–50 M); at 35–50% the raw one nets more.
 
-- **The value is in a few huge outages.** Warnings + outlook had crews ready for only 248 outages but avoided
-  $197 M, about $800,000 each, against about $108,000 for the model's. They stage in a few big metro counties where
-  one outage is enormous. A national total over a year like this rests on a handful of storms, so it needs storm-day
-  ranges before it can be quoted (step 5).
-- **The crew limit rarely binds at 10%.** Removing it adds about 8% more ready outages for the model.
-- **Calibration helps the dollars.** The calibrated model stages less and nets more than the raw one.
-- **The model is negative in 9 of 49 states** at this scenario, Louisiana most.
+### Check on two states (`ml/value_check_two_states.py`, `value_check_two_states_2025.csv`)
 
-### Break-even (full grid, pool 10% of line workers)
+Missouri + Illinois, raw five-run model, from the published method's assumptions to the new ones, cumulatively
+(flat $5,000 per county per 6 hours until step 5):
 
-Staging is planned as if crews shorten outages by 10% (or 25%). The table gives how much they must actually shorten
-them for customers' avoided losses to cover the staging, lower 48 summed (`ml/results/value_breakeven_2025.csv`):
-
-| Forecast | Planned for 10% | Planned for 25% |
+| Step | Cut 10% | Cut 25% |
 |---|---|---|
-| Model + five HRRR runs, calibrated | 4.4–5.1% | 10.0–11.6% |
-| Model + five HRRR runs, raw | 4.9–6.1% | 10.2–12.7% |
-| Model, weather so far | 5.6–7.1% | 11.6–14.4% |
-| Warnings + outlook | 3.2–5.4% | 13.9–15.2% |
-| Perfect foresight | ≤ 2% | ≤ 2% |
+| 0 old assumptions (lower-48 model) | $8.3 M | $32.8 M |
+| 1 county income | $8.3 M | $32.8 M |
+| 2 county customer mix | $4.9 M | $19.4 M |
+| 3 state large-customer size | $5.2 M | $20.3 M |
+| 4 2025 dollars | $8.6 M | $37.2 M |
+| 5 crews × wages (1 / 1,000 out) | $4.1 M | $30.9 M |
+| 6 crew pool 10% | $5.3 M (−1.6 to 14.4) | $27.4 M (3.6–58.8) |
 
-Ranges are over 1,000 and 3,000 customers per crew. "≤ 2%" means it already pays at the smallest cut on the grid.
+Published (two-state model, `value_hourly.py`): $4.1 M and $24.4 M at $5,000. Step 0 is close to it; what remains
+is the model and hourly vs 6-hour-block charging. The county mix lowers the value most (−41%), 2025 dollars raise it
+most (+63% / +83%); income does nothing visible (households' costs are small). The new method lands where the old
+one did.
 
-By state (planned for 10%, 1,000 customers per crew), the calibrated model stages in 44 states and pays off within
-the planned 10% in 37 of them; the median state needs 5.9%. Warnings + outlook stage in 23 states and pay off within
-10% in 12. Nevada needs 37% (one outage ready), and Massachusetts and South Dakota about 14%.
+## What changed to make it publishable (done 2026-12-01)
 
-Read it as: planned for 10%, staging on the model pays for itself if crews shorten outages by about 5% or more. The
-official forecasts look as good nationally when planned for 10%, because they stage rarely and only where the stakes
-are largest. Planned for 25%, they stage more widely and need 14–15%, against 10–12% for the model.
-
-## Next steps
-
-5. **Storm-day ranges** for every state and the national sum, as the scores get, and a paired comparison of model vs
-   warnings + outlook. Until then, no dollar figure is publishable.
-6. **Check on two states.** Run on Missouri + Illinois and explain the difference from the published $1–24 M, one
-   changed assumption at a time.
-7. **County mix** from EIA-861 `Service_Territory` (state mix today), and the ICE large C&I size from MWh per
-   industrial customer (national survey average today: TN's 23,000 MWh per industrial customer is far outside the
-   survey's range, so this needs a cap).
+5. **Storm-day ranges:** per-day totals (outages on their onset's storm day, a spell's cost on its first decision's
+   day), resampled 1,000 times as the scores are; paired with warnings + outlook on the same resamples.
+6. **Two-state check:** above.
+7. **County mix** from EIA-861 `Service_Territory` × each utility's own sector mix (a utility's customers spread
+   evenly over the counties it serves; 3,036 of 3,053 regions matched, the rest use the state mix). **Large C&I
+   size:** ln(state MWh per industrial customer) held inside the survey's minimum and 75th percentile (3.9–7.9;
+   Sullivan et al. 2015 table 3-1).
+8. **One dollar year:** ICE costs ×1.382 (CPI-U 2013 → 2025; the ICE report states 2013 dollars), EIA revenue
+   2024 → 2025, wages already 2025. October 2025 CPI wasn't published (shutdown): 11-month average.
 
 ## Known simplifications
 
-- ICE dollars are used as the models give them, not inflated to 2025; wages are 2025 dollars. Both sides of the
-  ledger should be in one dollar year before publishing.
 - The pool is checked at each decision hour, not over the whole time a spell holds its crews.
 - Commercial customers are treated as ICE small C&I and industrial as medium/large C&I. ICE splits at 50 MWh a year,
   which EIA's sectors don't.
