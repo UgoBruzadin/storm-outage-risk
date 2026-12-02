@@ -97,7 +97,7 @@
         <td>${x.level}</td><td class="n">${p(+x.chance)}</td></tr>`; }).join("");
     t.hidden = !rows.length;
   } catch (e) {
-    document.getElementById("live-lead").textContent = "The live USA feed hasn't started yet: its alerts will be counted here from its first hour.";
+    document.getElementById("live-lead").textContent = "The live alert log couldn't be loaded right now. The 2025 replay below still works.";
   }
 
   // ----- 2025 -----

@@ -45,7 +45,7 @@ When a storm moves through, which US counties will lose power in the next few ho
 
 **How well it works.** Every setting and input was chosen on 2024. The final model was then trained on 2020–2024 and scored on 2025, a year it never trained on. At ranking new outages it scores 0.102 PR-AUC, 4.7× the 0.022 of official warnings and outlooks alone (95% range 4.2–5.3×), and 1.18× the previous model (1.14–1.22×). Give both the same alert budget, the riskiest 0.75% of county-hours, and the model catches 28% of 2025's new outages in time, against 13% for the official forecasts. About one alert in six is followed by a new outage. The best rule I could build from forecast gusts alone reaches 57% of the model's score on 2024. One caveat on 2025: one input was first tried on 2025 data, so the clean test is the live forecast, graded once EAGLE-I releases 2026's outage data.
 
-**What runs live.** The live forecast is still the frozen Missouri + Illinois blind test, graded when EAGLE-I releases 2026. A whole-country version without current outage data (which a live job can't get) scores 4.5× warnings + outlook on 2025 (4.0–5.1×), keeping 96% of the full model's score. Its live feed isn't built yet.
+**What runs live.** Two frozen models forecast every hour, graded when EAGLE-I releases 2026: the Missouri + Illinois blind test since November 2026, and the lower 48 since 2 December 2026. The whole-country one runs without current outage data (which a live job can't get); on 2025 that version scores 4.5× warnings + outlook (4.0–5.1×), keeping 96% of the full model's score.
 
 **My first version's mistake.** The first version scored better still, but it summarized the weather *during* the hours it was predicting, which nobody knows in advance. Rebuilt so that every input is known at the decision, its score fell by more than half; real forecasts recover most of it. An audit recomputes every input from the raw tables to check that none sees the future.
 
@@ -135,7 +135,7 @@ The last two kinds of recall differ because one outage falls inside up to six de
 | 2024 | Choosing: every setting and input was decided on 2024 ([Choosing the model](#choosing)) |
 | 2020–2024 | Training the final model |
 | 2025 | Retrospective test, scored once. Not pristine: one input (how long and how widely the wind blows) was first tried on Missouri + Illinois 2025, and earlier versions of the model were also scored on it |
-| 2026 | Blind test: forecasts saved live before the weather, graded when EAGLE-I releases 2026 (two states so far, frozen model `live-v1.1`) |
+| 2026 | Blind test: forecasts saved live before the weather, graded when EAGLE-I releases 2026 (Missouri + Illinois since November 2026, frozen model `live-v1.1`; the lower 48 since 2 December 2026, frozen model `live-usa-v1`) |
 
 :::
 
@@ -814,12 +814,12 @@ Python, SQL, DuckDB, dbt, pixi, scikit-learn, XGBoost, MLflow, geopandas, raster
 ### Limitations {#limits}
 
 ::: note
-**2025 has been used once.** Every choice was made on 2024, and 2025 was scored once, but one input (wind duration and spread) was first tried on Missouri + Illinois 2025. The clean test is the 2026 blind test. **The live test covers two states.** The frozen live forecast is the two-state model on Missouri and Illinois; the whole-country live model is trained but has no live feed, and no live forecast has been graded yet (EAGLE-I's 2026 data comes out about a year later). **Uneven outage data.** 419 of 3,089 counties are barely covered by EAGLE-I, 19 regions have no outage rows, Connecticut has no results, and states with under 50 new outages in 2025 (DC, Delaware, Rhode Island) can't be judged. **History drifts** upward as the tracker adds utilities (pitfall 16). **Strongest winds.** At gusts of 35 m/s or more, official warnings do better than the model. **Trained on actual weather.** The forecast version is scored on forecasts but learned from what happened, so its chances above about 3% run high (34.7% predicted, 25.0% happened in the riskiest group); a correction fitted on 2024 fixes most of it. **Archive timestamps.** The model uses each hour's weather and outage counts as soon as the hour ends; in practice HRRR analyses arrive about an hour late (the forecast runs already allow two hours). **One weather point per county**, and EAGLE-I coverage that is patchy before 2020.
+**2025 has been used once.** Every choice was made on 2024, and 2025 was scored once, but one input (wind duration and spread) was first tried on Missouri + Illinois 2025. The clean test is the 2026 blind test. **The live tests have just started.** The frozen two-state model has forecast Missouri and Illinois since November 2026; the whole-country live forecast started on 2 December 2026, and no live forecast has been graded yet (EAGLE-I's 2026 data comes out about a year later). **Uneven outage data.** 419 of 3,089 counties are barely covered by EAGLE-I, 19 regions have no outage rows, Connecticut has no results, and states with under 50 new outages in 2025 (DC, Delaware, Rhode Island) can't be judged. **History drifts** upward as the tracker adds utilities (pitfall 16). **Strongest winds.** At gusts of 35 m/s or more, official warnings do better than the model. **Trained on actual weather.** The forecast version is scored on forecasts but learned from what happened, so its chances above about 3% run high (34.7% predicted, 25.0% happened in the riskiest group); a correction fitted on 2024 fixes most of it. **Archive timestamps.** The model uses each hour's weather and outage counts as soon as the hour ends; in practice HRRR analyses arrive about an hour late (the forecast runs already allow two hours). **One weather point per county**, and EAGLE-I coverage that is patchy before 2020.
 
 :::
 ## The app {#app}
 
-A first version of the public county map is at [usa/](../usa/). Until the whole-country live feed runs, it shows a saved sample forecast and says so on every page.
+A first version of the public county map is at [usa/](../usa/). Since 2 December 2026 it shows the whole-country live forecast, updated hourly from the frozen model `live-usa-v1`.
 
 - **Find your county.** Search by county or ZIP code; the county is the finest unit the data supports.
 - **Elevated and High levels.** A plain level beside the chance, with each level's 2025 record: how often it was followed by an outage, and how many outages it covered.
@@ -827,4 +827,4 @@ A first version of the public county map is at [usa/](../usa/). Until the whole-
 - **Storm replays.** Five 2025 storms hour by hour.
 - **Alert feeds.** Each county has an RSS feed that sends an alert once per storm.
 
-Still to build: the live feed for the whole country under a new model tag (the two-state blind test stays frozen), "Is your power out?" reports with a backend and a moderation policy, and Connecticut's county crosswalk. In the strongest winds, the app should point to official warnings, which do better there.
+Still to build: "Is your power out?" reports with a backend and a moderation policy, and Connecticut's county crosswalk. In the strongest winds, the app should point to official warnings, which do better there.

@@ -60,7 +60,7 @@ Missouri + Illinois 2025 data. The clean test is the live forecast below.
 | What | Status |
 |---|---|
 | **Missouri + Illinois blind test** | Live every hour since November 2026, from [storm-outage-live](https://github.com/UgoBruzadin/storm-outage-live). A frozen two-state model (`live-v1.1`), without current outage data: 2.2× warnings + outlook on 2025. Each forecast is saved before the weather happens and will be graded when EAGLE-I releases 2026's outage data. |
-| **Lower 48 live model** | Trained, not live. Without current outage data (a live job can't get it) it scores 4.5× warnings + outlook on 2025 (4.0–5.1×). Its live feed isn't built yet. |
+| **Lower 48 live model** | `live-usa-v1`, live since 2 December 2026 (storm-outage-live `usa/`). Without current outage data (a live job can't get it) it scores 4.5× warnings + outlook on 2025 (4.0–5.1×). |
 
 Experimental research forecast, not from any utility or the National Weather Service. Don't use it for safety
 decisions.

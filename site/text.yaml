@@ -514,9 +514,9 @@ live:
     a number.
   # {ratio}, {lo}, {hi}: the USA live model vs warnings + outlook on 2025; {keeps}: its share of the full model's score
   usa: >-
-    **There is no live forecast for the rest of the country yet.** A whole-country version without current outage
-    data, which a live job can't get, scored {ratio}× warnings + outlook on 2025 ({lo}–{hi}×), keeping {keeps} of the
-    full model's score. Its live feed isn't built.
+    **The whole country has had its own live forecast since 2 December 2026**, in the live forecast app. It uses
+    a version without current outage data, which a live job can't get. That version scored {ratio}× warnings + outlook
+    on 2025 ({lo}–{hi}×), keeping {keeps} of the full model's score.
   repo: Every forecast, hour by hour →
   # {name}: county; {p}: chance; {low}, {high}: lowest and highest of the forecast runs
   tip: "**{name}**{p} chance of a new outage (forecast runs: {low}–{high})"
@@ -533,8 +533,9 @@ end:
         out, we'll see if the live model holds up.
     - title: A live feed for the country
       text: >-
-        The whole-country model forecasts every county each hour from the latest HRRR runs, under its own model tag,
-        while the two-state test stays frozen. The scorecard counts each of its alerts as it goes out.
+        Since 2 December 2026 the whole-country model (frozen at tag live-usa-v1) forecasts every county each hour
+        from the latest HRRR runs, while the two-state test stays frozen. The scorecard logs each of its alerts as it
+        goes out, to be graded when the outage records come out.
     - title: A map for anyone
       text: >-
         Search a county or ZIP code for its chance right now, what's raising it, and how the alerts did there in 2025,

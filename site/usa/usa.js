@@ -16,7 +16,7 @@ const USA = (() => {
   const data = name => json(`${ROOT}data/${name}`);
 
   // ---------- the live forecast ----------
-  // {latest, levels, sample}: sample is true when the USA feed isn't up yet and the page shows a saved forecast
+  // {latest, levels, sample}: sample is true when the USA feed can't be loaded and the page shows a saved forecast
   async function live() {
     let latest, sample = false;
     try { latest = await json(`${LIVE}/usa/latest.json`, { cache: "no-cache" }); }
@@ -227,7 +227,7 @@ const USA = (() => {
   function banner(el, L) {
     if (!el) return;
     if (L.sample) {
-      el.innerHTML = `<strong>Sample forecast.</strong> The hourly USA feed hasn't started yet, so this page shows a
+      el.innerHTML = `<strong>Sample forecast.</strong> The hourly USA forecast couldn't be loaded, so this page shows a
         past storm hour run through the live code: ${esc(L.latest.decision_hour.replace("T", " ").replace(":00Z", ":00 UTC"))}.`;
       el.hidden = false;
     } else el.hidden = true;
