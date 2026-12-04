@@ -756,8 +756,9 @@ function legend(svg, x, y, w, colors, domain, ticks, format, title) {
   g.append("text").attr("x", 0).attr("y", -6).text(title);
 }
 
-// the live forecast from the storm-outage-live repo, refreshed by its hourly job: latest.json, and hours/ for the past 12 hours
+// the live forecast from the storm-outage-live repo, refreshed by its hourly job: latest.json, and hours/ (with its index.json) for the time slider
 const LIVE = "https://raw.githubusercontent.com/UgoBruzadin/storm-outage-live/main";
+const PAST_HOURS = 23;                                   // the slider: the newest forecast and up to 23 saved before it
 function liveNow(data, allFeatures, allStates) {
   const features = allFeatures.filter(f => LIVE_STATES.includes(f.properties.state));
   const states = allStates.filter(s => LIVE_STATES.includes(s.properties.name));
@@ -793,7 +794,7 @@ function liveNow(data, allFeatures, allStates) {
       list.selectAll("li.row").data(top).join("li").attr("class", "row")
         .html(([id, p, low, high]) => `<b>${names.get(id)}</b><em>${pct1(p)}</em><span>${pct1(low)}–${pct1(high)}</span>`);
       const hours = (Date.now() - new Date(latest.generated_at)) / 3600e3;   // the kicker's "updated" clock
-      const decided = clock(d.decision_hour, { weekday: "short", hour: "numeric", timeZoneName: "short" });
+      const decided = clock(d.decision_hour, { weekday: "short", month: "short", day: "numeric", hour: "numeric", timeZoneName: "short" });
       status.innerHTML = hours > 3 ? T("live.stale", { hours: Math.round(hours) })
         : T("live.status", { decided, runs: d.runs_used.length });
       scrub.value = k;
@@ -815,7 +816,7 @@ function liveNow(data, allFeatures, allStates) {
     show(0);
     repaint.push(() => show(i));
 
-    // the 12 hours before the newest forecast; an hour the job missed has no file, and is left out and counted
+    // the last saved forecasts before the newest (hours/index.json lists every saved hour; a missed hour is a gap)
     function stop() { clearInterval(timer); timer = null; button.textContent = Tp("storm.play"); }
     scrub.addEventListener("input", () => { stop(); show(+scrub.value); });
     button.addEventListener("click", () => {
@@ -824,16 +825,20 @@ function liveNow(data, allFeatures, allStates) {
       button.textContent = Tp("storm.pause");
       timer = setInterval(() => { if (i >= frames.length - 1) { stop(); return; } show(i + 1); }, 650);
     });
-    const past = d3.range(1, 13).map(k => new Date(+new Date(latest.decision_hour) - k * 3600e3).toISOString().slice(0, 13));
-    Promise.all(past.map(t => d3.json(`${LIVE}/hours/${t.replace(/[-T]/g, "/")}.json`).catch(() => null))).then(found => {
-      const saved = found.filter(Boolean).reverse();
+    d3.json(`${LIVE}/hours/index.json`, { cache: "no-cache" }).then(index => {
+      const newest = latest.decision_hour.slice(0, 13);
+      const past = index.filter(t => t < newest).slice(-PAST_HOURS);
+      return Promise.all(past.map(t => d3.json(`${LIVE}/hours/${t.replace(/[-T]/g, "/")}.json`).catch(() => null)));
+    }).then(found => {
+      const saved = found.filter(Boolean);
       if (!saved.length) return;
       frames = [...saved, latest];
       scrub.max = frames.length - 1;
       show(frames.length - 1);
       document.querySelector("#live .controls").style.display = "";
-      document.querySelector("#live-saved").textContent = Tp("live.saved", { n: saved.length });
-    });
+      const day = t => clock(t, { weekday: "short", month: "short", day: "numeric", hour: "numeric", timeZoneName: "short" });
+      document.querySelector("#live-saved").textContent = Tp("live.saved", { n: frames.length, first: day(saved[0].decision_hour) });
+    }).catch(() => {});
   }).catch(() => { status.innerHTML = T("live.error"); });
 }
 

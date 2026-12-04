@@ -487,8 +487,8 @@ live:
   top: Highest chances in this forecast
   # {decided}: when the forecast on the map was made
   when: "Made {decided}"
-  # {n}: how many of the 12 hours before the newest forecast have one saved
-  saved: "Forecasts saved in the 12 hours before the newest: {n}."
+  # {n}: forecasts on the slider (the newest and the saved ones before it); {first}: when the oldest was made
+  saved: "The slider plays the last {n} saved forecasts, back to {first}. Hours the job missed are skipped."
   calm: Every county is under 1%.
   key:                                  # the map's color steps, lowest to highest
     - under 0.5%

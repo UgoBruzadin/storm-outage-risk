@@ -32,6 +32,24 @@ const USA = (() => {
     return { latest, levels, sample, byId, drivers: latest.drivers || {} };
   }
 
+  // The forecasts saved before the newest, for the time slider: [...up to n of them, L], oldest first. Each is shaped
+  // like L. They come from storm-outage-live usa/hours/ (tools/hours.py there), which keeps only counties at `min`
+  // (0.5%) or more: any other county reads as just under it. A missed hour is a gap.
+  async function history(L, n = 23) {
+    if (L.sample) return [L];
+    let index;
+    try { index = await json(`${LIVE}/usa/hours/index.json`, { cache: "no-cache" }); } catch (e) { return [L]; }
+    const newest = L.latest.decision_hour.slice(0, 13);
+    const past = index.filter(t => t < newest).slice(-n);
+    const got = await Promise.all(past.map(t => json(`${LIVE}/usa/hours/${t.replace(/[-T]/g, "/")}.json`).catch(() => null)));
+    return [...got.filter(Boolean).map(latest => {
+      const m = new Map(latest.counties.map(([id, p, low, high]) => [id, { p, low, high }]));
+      const under = latest.min ? { p: latest.min * 0.99, low: latest.min * 0.99, high: latest.min * 0.99 } : null;
+      return { ...L, latest, past: true, drivers: {},
+        byId: { get: id => m.get(id) || under, has: id => m.has(id) || !!under } };
+    }), L];
+  }
+
   function levelOf(p, levels) {
     let lv = null;
     for (const l of levels) if (p >= l.chance) lv = l;
@@ -198,7 +216,7 @@ const USA = (() => {
     const lv = levelOf(f.p, L.levels);
     const drivers = (L.drivers[id] || []).map(([g]) => `<li>${esc(g)}</li>`).join("");
     return `<p class="where">${head}</p>
-      <p class="when">New outages ${esc(windowText(L.latest, county.tz))}${L.sample ? " · sample" : ` · updated ${ago(L.latest.generated_at)}`}</p>
+      <p class="when">New outages ${esc(windowText(L.latest, county.tz))}${L.sample ? " · sample" : L.past ? ` · an earlier forecast, made ${ago(L.latest.generated_at)}` : ` · updated ${ago(L.latest.generated_at)}`}</p>
       <div><span class="big num">${pct(f.p)}</span><span class="level ${lv ? lv.name.toLowerCase() : ""}">${lv ? esc(lv.name) : "Low"}</span></div>
       <p class="range">Chance of a new outage reaching 5% of the ${county.cust.toLocaleString()} customers the outage record tracks here.
         The five weather runs give ${pct(f.low)} to ${pct(f.high)}.</p>
@@ -233,6 +251,6 @@ const USA = (() => {
     } else el.hidden = true;
   }
 
-  return { ROOT, LIVE, data, live, levelOf, fill, legendItems, pct, slug, countyUrl, feedUrl, windowText, ago,
+  return { ROOT, LIVE, data, live, history, levelOf, fill, legendItems, pct, slug, countyUrl, feedUrl, windowText, ago,
     parseIso, drawMap, tip, search, card, theme, banner, esc };
 })();
