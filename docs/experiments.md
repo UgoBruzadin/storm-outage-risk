@@ -857,6 +857,26 @@ Eleven quick analyses reusing the saved 2025 predictions, the forecast archive a
   - **What to use it for:** a region with little outage history (a new utility, a state with patchy EAGLE-I coverage, 2014–2019) is where a context-only model could beat a fitted one. That's untested.
   - **Its context needs the real mix, roughly.** Contexts with more outages are worse (50% outages: half the score). 2% is best, and 1% (500 outages in the context) is worse again. The large model doesn't beat the small one, at 4× the time.
 
+### E59. More tabular foundation models: TabICL, TabDPT, TabPFN (plan, fixed before any result)
+- **Question:** Kumo Tabular (E58) scored 15% below XGBoost on the USA, probably because it reads only 50,000 of
+  13 M training rows. Do other pretrained tabular models do better, especially one that looks up the most similar
+  training rows for each decision (TabDPT) instead of one fixed sample? And how do they compare with the graph
+  network (E57b), the best network so far?
+- **Setup:** `ml/tabfm.py` (`tabfm` pixi environment), on E58's rows: training pool 2020–2023 (selection) or 2020–2024
+  (test); scored on every outage and 5% of the other decisions (weighted); newest HRRR run for 2024, five-run mean for
+  2025. Chances odds-shifted back to the table's outage rate, as E58.
+  - **TabICL v2** (Inria, BSD-3; checkpoint `tabicl-classifier-v2-20260212`), 4 ensemble members: 20,000-row context
+    with 2% outages; 20,000 rows with 10%; 50,000 rows with 2% (Kumo's size).
+  - **TabDPT** (Layer 6, Apache-2.0), retrieval: for each decision the 1,024 most similar rows of a 1 M-row draw of the
+    pool. About 60 rows a second, so it scores a fixed 20% draw of the scored rows (weights ×5) and is judged on those.
+  - **TabPFN 2.5** (Prior Labs, research licence), 50,000-row context with 2% outages: only if the user accepts its
+    licence (`TABPFN_TOKEN`).
+  - 3 seeds each (a different context or retrieval draw).
+- **References on the same rows:** E55's XGBoost (E57a's cached chances), Kumo "small, 2% outages" (E58's cached
+  chances) and E57b attention and attention + XGBoost (cached chances, joined on county and hour).
+- **The rule:** E55's, against XGBoost; each arm also judged against E57b attention + XGBoost (the current best).
+  The best arm of each model that ties or beats Kumo on 2024 is scored once on 2025, alone and averaged with XGBoost.
+
 ---
 
 ## Open experiments
