@@ -4,12 +4,14 @@ Same rows, inputs, label, years and scoring as E58 (ml/kumo_tabular.py, imported
 (every outage, 10% of the rest, weighted), scored on every outage and 5% of the other decisions (weighted), the
 newest HRRR run for 2024 (selection) and the mean of the five runs for 2025 (test).
 
+E60 adds TabICL with fine-tuned weights (ml/tabfm_finetune.py), read with the same 20k context.
+
 The models (pretrained, no training on our data; each reads a context of labelled rows and predicts new ones)
   TabICL v2     Inria, BSD-3 (tabicl-classifier-v2-20260212). Fixed context drawn as E58: every outage up to
                 pos_share of it, the rest weighted draws; chances odds-shifted back to the table's rate
   TabDPT        Layer 6, Apache-2.0. Retrieval: for each decision, its context_size nearest training rows (faiss)
                 from a 1 M-row draw of the pool at the pool's own outage share; odds-shifted the same way. Slow
-                (tens of rows a second), so it scores eval_frac of the scored rows (a fixed draw, weights / eval_frac)
+                (tens of rows a second), so it scores eval_frac of the scored rows (a fixed, uniform draw)
                 and is judged on those rows only
   TabPFN 2.5    Prior Labs, research licence; needs TABPFN_TOKEN (a one-time licence acceptance by the user)
 
@@ -48,6 +50,10 @@ ARMS = {
     "TabDPT, retrieval 1024": dict(model="tabdpt", pool_rows=1_000_000, context_size=1024, batch=64,
                                    eval_frac=0.2),
     "TabPFN 2.5, 50k context, 2% outages": dict(model="tabpfn", rows=50_000, pos_share=0.02, estimators=4),
+    # E60: the same 20k context, 10% outages, read by weights fine-tuned with ml/tabfm_finetune.py (a seed is a
+    # fine-tuning run: the select run's checkpoint for 2024, the test run's for 2025)
+    **{f"TabICL fine-tuned, {s:.0%} synthetic": dict(model="tabicl", rows=20_000, pos_share=0.10, estimators=4,
+                                                     finetune=s) for s in (0.0, 0.25, 0.5)},
 }
 
 
@@ -90,7 +96,8 @@ def fit_predict(arm, pool, xs, seed):
         cx, cy, shift = kt.draw_context(pool, arm["rows"], arm["pos_share"], seed)
         if arm["model"] == "tabicl":
             from tabicl import TabICLClassifier
-            m = TabICLClassifier(n_estimators=arm["estimators"], device=DEVICE, random_state=seed)
+            m = TabICLClassifier(n_estimators=arm["estimators"], device=DEVICE, random_state=seed,
+                                 model_path=arm.get("model_path"))
         else:
             from tabpfn import TabPFNClassifier
             m = TabPFNClassifier(n_estimators=arm["estimators"], device=DEVICE, random_state=seed,
@@ -111,7 +118,13 @@ def chances(name, meta, x, years, seed):
     path = cache_dir() / f"pred_{years[-1] + 1}_{slug(name)}_seed{seed}.npy"
     if path.exists():
         return np.load(path)
-    arm = ARMS[name]
+    arm = dict(ARMS[name])
+    if "finetune" in arm:
+        from ml.tabfm_finetune import ckpt_path
+        ckpt = ckpt_path("select" if years[-1] == 2023 else "test", arm["finetune"], seed)
+        if not ckpt.exists():
+            raise FileNotFoundError(f"{ckpt}: run ml.tabfm_finetune first")
+        arm["model_path"] = str(ckpt)
     at = eval_rows(meta, arm.get("eval_frac", 1.0), years[-1] + 1)
     t0 = time.time()
     per = fit_predict(arm, kt.train_pool(years), [np.asarray(v[at]) for v in x.values()], seed)
@@ -145,11 +158,12 @@ def references(meta, x, years):
 
 
 def judge_on(meta, all_chances, names, year, reference):
-    """kt.judge on the rows every named arm has (the eval subset for slow arms), weights scaled to the full table."""
+    """kt.judge on the rows every named arm has (the eval subset for slow arms). The subset is a uniform draw, so
+    its weights are left as they are: scaling them all by 1/frac changes no PR-AUC, and kt's storm-day bootstrap
+    needs every outage at weight 1."""
     have = np.all([np.isfinite(all_chances[n][s]) for n in names for s in SEEDS], axis=0)
     frac = have.mean()
     sub = meta[have].reset_index(drop=True).copy()
-    sub["weight"] = sub.weight / frac                      # a uniform draw: totals stay on the full table's scale
     ch = {n: {s: all_chances[n][s][have] for s in SEEDS} for n in names}
     out = kt.judge(sub, ch, year, reference=reference)
     out["reference"], out["rows_share"] = reference, round(float(frac), 3)

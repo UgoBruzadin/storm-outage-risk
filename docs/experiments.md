@@ -868,7 +868,7 @@ Eleven quick analyses reusing the saved 2025 predictions, the forecast archive a
   - **TabICL v2** (Inria, BSD-3; checkpoint `tabicl-classifier-v2-20260212`), 4 ensemble members: 20,000-row context
     with 2% outages; 20,000 rows with 10%; 50,000 rows with 2% (Kumo's size).
   - **TabDPT** (Layer 6, Apache-2.0), retrieval: for each decision the 1,024 most similar rows of a 1 M-row draw of the
-    pool. About 60 rows a second, so it scores a fixed 20% draw of the scored rows (weights ×5) and is judged on those.
+    pool. About 60 rows a second, so it scores a fixed 20% draw of the scored rows and is judged on those.
   - **TabPFN 2.5** (Prior Labs, research licence), 50,000-row context with 2% outages: only if the user accepts its
     licence (`TABPFN_TOKEN`).
   - 3 seeds each (a different context or retrieval draw).
@@ -876,6 +876,33 @@ Eleven quick analyses reusing the saved 2025 predictions, the forecast archive a
   chances) and E57b attention and attention + XGBoost (cached chances, joined on county and hour).
 - **The rule:** E55's, against XGBoost; each arm also judged against E57b attention + XGBoost (the current best).
   The best arm of each model that ties or beats Kumo on 2024 is scored once on 2025, alone and averaged with XGBoost.
+
+### E60. Fine-tuning TabICL on our outages, with and without synthetic tables (plan, fixed before any result)
+- **Question:** TabICL as it ships reads a 20,000-row sample and scores 14% below XGBoost on the USA in 2024
+  (E59). Does fine-tuning its weights on past outages close that gap? And does mixing in the synthetic tables it was
+  pretrained on help, by keeping the general skill that one dataset could wear away?
+- **Setup:** `ml/tabfm_finetune.py` (`tabfm` pixi environment), starting from `tabicl-classifier-v2-20260212`, on
+  E58's training pool and 110 inputs.
+  - **A training table:** 4,000 context rows and 1,000 query rows, each 10% outages (E59's best context mix; the
+    other rows weighted draws). The query rows come from one year and the context from the other years, so the
+    context never holds the same storm as the query, as at test time. Loss: cross-entropy on the query rows. Each
+    table goes through 1 of TabICL's own preprocessing variants.
+  - **What fits an 8 GB RTX 3070** (smoke runs, 8 steps, before any score): 4,000 + 1,000 rows, 1 variant, the
+    column embedder frozen: 7.2 GB peak, about 2 s a step. Training the column embedder too takes 15 GB, and
+    8,000 + 2,000 rows 14 GB (1 variant) or 28 GB (2): under WSL these spill into system memory at 5–15× the time.
+  - **Synthetic tables:** with chance *s*, a step uses a table from TabICL's own pretraining generator (`mix_scm`,
+    2 classes, up to 110 inputs, 2,000–5,000 rows) instead.
+  - AdamW, learning rate 1e-5, weight decay 0.01, 10% warm-up then cosine decay, gradient clip 1, fp16.
+  - **Select:** weights learn from 2020–2022. Every 250 steps: weighted PR-AUC on a fixed 3% uniform draw of 2023's
+    pool rows, read with a 20,000-row context from 2020–2022. Keep the best step; stop after 4 checks without a gain,
+    at most 4,000 steps. Then scored on 2024 exactly as E59's TabICL arms (20,000-row context from 2020–2023, 10%
+    outages, 4 members).
+  - **Test:** weights learn from 2020–2024 for the median best step count of that arm's 3 seeds, no early stopping;
+    scored once on 2025, alone and averaged with XGBoost.
+- **Arms:** *s* = 0%, 25% and 50% synthetic. 3 seeds each, so 3 fine-tuning runs per arm.
+- **References and rule:** E59's: E55's rule against XGBoost, and each arm also against E57b attention + XGBoost.
+  TabICL as it ships (20,000 rows, 10% outages) is on the same rows. 2023 picks the step count only, 2024 picks the
+  arm, 2025 is scored once.
 
 ---
 
