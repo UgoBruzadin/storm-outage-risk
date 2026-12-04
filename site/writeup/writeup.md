@@ -30,7 +30,7 @@ When a storm moves through, which US counties will lose power in the next few ho
 
 :::
 ::: stats
-- **3,108** county regions in the lower 48 and DC, every hour, 2020–2025
+- **3,089** counties with outage records (of 3,108 county regions in the lower 48 and DC), every hour, 2020–2025
 - **4.7×** the score of NWS warnings and SPC outlooks alone at ranking new outages two hours ahead (PR-AUC, 2025; 95% range 4.2–5.3×)
 - **16.6%** of alerted county-hours were followed by a new outage, against 0.6% of all county-hours
 - **25,362** new outages in 2025, the test year

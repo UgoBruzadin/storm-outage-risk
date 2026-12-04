@@ -31,7 +31,7 @@ storm:
   menu: A 2025 storm                   # the name in the side dots' tooltip
   kicker: 16–17 May 2025 · the lower 48
   title: Which US counties could lose power in the next few hours?
-  # {counties}: county regions on the map
+  # {counties}: counties the model forecasts (those in the outage records)
   lead: >-
     Forecasts tell utilities *when* a storm will hit. Repair crews need to know *where*, early enough to get there.
     Every hour, this model gives each of {counties} counties its chance of a new outage (5% or more of its customers
@@ -96,9 +96,9 @@ data:
   menu: The data
   kicker: The data
   title: Five public data sources, joined into one table.
-  # {counties}: county regions
+  # {counties}: counties in the outage records; {regions}: county regions on the map
   lead: >-
-    Every county in the lower 48 ({counties}), every hour, 2020 to 2025: what the weather did, what forecasters
+    Every county in the lower 48 with outage records ({counties} of {regions}), every hour, 2020 to 2025: what the weather did, what forecasters
     predicted, what the place is like, and how many customers lost power.
   sources:                              # the five boxes: what, and where from
     - what: Outages, every 15 minutes
@@ -185,8 +185,8 @@ ladder:
   # {reach}: the headline's score as a share of the ceiling's
   previous: >-
     The model was re-chosen on the whole country (next section). On 2025 it scores {vs_prev}× the previous model
-    ({vs_lo}–{vs_hi}×), higher in {better} of the resamples. With real forecasts it already gets {reach} of the way to
-    knowing the weather in advance.
+    ({vs_lo}–{vs_hi}×), higher in {better} of the resamples. With real forecasts it scores {reach} of what it would if it
+    knew the weather in advance.
   labels:                               # the bars, top to bottom
     No forecasts: Model, weather observed so far
     With HRRR forecasts (newest run): Model + latest HRRR forecast

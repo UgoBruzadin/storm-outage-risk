@@ -41,7 +41,7 @@ one alert). Warnings + outlook get the same number of alert hours.
   past outages here, the local grid, season and place). Tested on 2026-11-23 03Z: 286 s for the whole hour, 12
   counties explained.
 - **storm-outage-live:** `alerts/send.py --log` (every alert sent, one CSV row); `outlook/make.py` +
-  `outlook/outlook_shapes.json` (the hourly image, standard library only); `hourly-usa.yml` runs both; README
+  `outlook/outlook_shapes.json` (the hourly image, standard library only); the `usa` job of `hourly.yml` runs both; README
   section for `usa/`.
 
 ## Decisions for the user

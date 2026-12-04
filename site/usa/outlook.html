@@ -95,7 +95,7 @@
   document.getElementById("img").href = img;
   fetch(img, { method: "HEAD", cache: "no-cache" }).then(r => { if (!r.ok) throw 0; }).catch(() => {
     document.getElementById("img").replaceWith(Object.assign(document.createElement("p"),
-      { className: "note", textContent: "The image isn't published yet: it starts with the hourly USA feed." }));
+      { className: "note", textContent: "The image couldn't be loaded right now. The table above has the same counties." }));
   });
 })();
 </script>

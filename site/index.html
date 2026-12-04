@@ -792,9 +792,9 @@ function liveNow(data, allFeatures, allStates) {
       if (top[0][1] < 0.01) list.append("li").attr("class", "calm").text(Tp("live.calm"));
       list.selectAll("li.row").data(top).join("li").attr("class", "row")
         .html(([id, p, low, high]) => `<b>${names.get(id)}</b><em>${pct1(p)}</em><span>${pct1(low)}–${pct1(high)}</span>`);
-      const hours = (Date.now() - new Date(latest.decision_hour)) / 3600e3;
+      const hours = (Date.now() - new Date(latest.generated_at)) / 3600e3;   // the kicker's "updated" clock
       const decided = clock(d.decision_hour, { weekday: "short", hour: "numeric", timeZoneName: "short" });
-      status.innerHTML = hours > 3 ? T("live.stale", { hours: Math.floor(hours) })
+      status.innerHTML = hours > 3 ? T("live.stale", { hours: Math.round(hours) })
         : T("live.status", { decided, runs: d.runs_used.length });
       scrub.value = k;
       d3.select("#live .when").text(Tp("live.when", { decided }));
@@ -843,7 +843,7 @@ function storm(data, features, states, fc) {
   const scale = data.storm_scale || 1, P = v => (v == null ? null : v / scale);
   const W = 960, H = 640, mapH = 580;
   const svg = d3.select("#map-pred").attr("viewBox", `0 0 ${W} ${H}`).attr("aria-label", Tp("storm.map_label"));
-  document.querySelector("#storm-lead").innerHTML = T("storm.lead", { counties: fmt(data.counties.length) });
+  document.querySelector("#storm-lead").innerHTML = T("storm.lead", { counties: fmt(data.scope?.with_outages ?? data.counties.length) });
   const view = svg.append("g");
   const pc = countyMap(view, features, states, fc, W, mapH);
   const maxP = Math.min(0.6, d3.max(data.storm.flatMap(s => s.prob.map(P))) || 0.6);
@@ -919,7 +919,7 @@ function storm(data, features, states, fc) {
 function pipeline(data) {
   const el = document.querySelector("#data");
   document.querySelector("#tests").textContent = Tp("data.tests", { n: data.pipeline.tests });
-  document.querySelector("#data-lead").innerHTML = T("data.lead", { counties: fmt(data.pipeline.counties) });
+  document.querySelector("#data-lead").innerHTML = T("data.lead", { counties: fmt(data.scope?.with_outages ?? data.pipeline.counties), regions: fmt(data.pipeline.counties) });
   const big = document.querySelector("#periods");
   onEnter(el, () => {
     el.classList.add("played");
@@ -1192,7 +1192,7 @@ function holdsUp(data, animate) {
 function valueChart(data) {
   const v = data.value;
   if (!v) { document.querySelector("#value").hidden = true; return; }
-  const M = d => "$" + fmt(Math.round(d / 1e6)) + "M", row = k => v.rows.find(r => r.key === k), m = row("model");
+  const M = d => (d < 0 ? "−$" : "$") + fmt(Math.abs(Math.round(d / 1e6))) + "M", row = k => v.rows.find(r => r.key === k), m = row("model");
   const W = widthOf("#value-chart"), narrow = W < 600, left = narrow ? 0 : 250, labelH = narrow ? 20 : 0;
   const bh = 22, rowH = labelH + bh + 16, order = ["model", "official", "weather", "perfect"];
   document.querySelector("#value-title").innerHTML = T("value.title", { net: fmt(Math.round(m.net / 1e6)) });

@@ -4,7 +4,7 @@
 
 Weather forecasts say when a storm will hit. They don't say where it will cut the power: the same storm can take out
 2% of one county and 40% of the next. This project forecasts that, every hour, for every county in the lower 48 and
-DC (3,108 county regions), using only public data and only what was known at the moment of the forecast.
+DC that the outage records cover (3,089 of 3,108 county regions), using only public data and only what was known at the moment of the forecast.
 
 **[Read the story](https://ugobruzadin.github.io/storm-outage-risk/)** (two minutes) ·
 **[Read the write-up](https://ugobruzadin.github.io/storm-outage-risk/writeup/)** (methods and every result) ·
