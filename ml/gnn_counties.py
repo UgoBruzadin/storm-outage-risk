@@ -60,7 +60,15 @@ from ml.uncertainty import day_weights, interval, pr_auc_resamples, storm_day  #
 SEEDS = range(1 if data.SMOKE else 3)
 MAX_EPOCHS = 1 if data.SMOKE else 6
 BATCH, LR, WEIGHT_DECAY, DROPOUT, COUNTY_DROP = 8192, 1e-3, 1e-4, 0.2, 0.1
-ARMS = ["none", "mean", "max-pool", "attention", "gated"]
+# The settings E61 tunes (ml/gnn_search.py); these defaults are E57b's network exactly.
+#   width     the trunk's two layers and the layer after the neighbour summary
+#   d, heads  the neighbour summary's size and attention heads
+#   rounds    message rounds: 1 = a county hears its direct links' inputs (E57b); 2 = each link first summarises
+#             its own links, so news travels two links; 3 = three. From the second round on, each county reads
+#             `fanout` of its links: random ones in training, the nearest ones when scoring
+DEFAULTS = dict(lr=LR, weight_decay=WEIGHT_DECAY, dropout=DROPOUT, county_drop=COUNTY_DROP, batch=BATCH,
+                width=(512, 256, 128), d=64, heads=4, rounds=1, fanout=16)
+ARMS =["none", "mean", "max-pool", "attention", "gated"]
 GRID = ["gust_max_ms", "wind10_max_ms", "wind850_max_ms", "shear_0_6km_max_ms", "cape_max_jkg", "precip_sum_mm",
         "precip_max_1h_mm", "pct_out_now", "max_pct_out_prev_24h", "warn_svr", "warn_tor", "warn_wind",
         "spc_wind_prob", "spc_tor_prob"]
@@ -70,6 +78,10 @@ OUT = data.ROOT / "data" / "cache" / "gnn"
 RESULTS = Path(__file__).resolve().parent / "results"
 DEVICE = nt.DEVICE
 XGB, HANDMADE = "E55 XGBoost", "E57a network (hand-made neighbours)"
+# A folder made by ml/gnn_bundle.py: the graph, grid and training rows without the warehouse (Keck)
+BUNDLE = Path(os.environ["STORM_GNN_BUNDLE"]) if os.environ.get("STORM_GNN_BUNDLE") else None
+if BUNDLE is not None:
+    EPOCH0 = pd.Timestamp(json.loads((BUNDLE / "bundle.json").read_text())["grid_start"])
 
 
 def own_features():
@@ -80,9 +92,24 @@ def own_features():
 # ---------- the graph and the hour x county grid ----------
 
 class Graph:
-    """Counties, their links (padded to the most links any county has) and edge inputs."""
+    """Counties, their links (padded to the most links any county has, nearest first) and edge inputs."""
 
     def __init__(self, db=data.DB):
+        if BUNDLE is not None:
+            b = np.load(BUNDLE / "graph.npz")
+            self.regions = [str(r) for r in b["regions"]]
+            self.index = {r: i for i, r in enumerate(self.regions)}
+            self.nbr, self.edge = b["nbr"], b["edge"]
+        else:
+            self._build(db)
+        dist = np.where(self.nbr >= 0, self.edge[..., 0], np.inf)        # nearest first, padding last
+        order = np.argsort(dist, axis=1, kind="stable")
+        self.nbr = np.take_along_axis(self.nbr, order, 1)
+        self.edge = np.take_along_axis(self.edge, order[..., None], 1)
+        print(f"graph: {len(self.regions):,} counties, {int((self.nbr >= 0).sum()):,} links, up to "
+              f"{self.nbr.shape[1]} per county", flush=True)
+
+    def _build(self, db):
         con = duckdb.connect(str(db), read_only=True)
         self.regions = [r[0] for r in con.sql(
             "SELECT DISTINCT region_fips FROM marts.mart_study__region_1h ORDER BY 1").fetchall()]
@@ -100,7 +127,6 @@ class Graph:
             b = np.radians(g.bearing_deg.to_numpy())
             self.edge[i, :m] = np.column_stack([g.distance_km.to_numpy() / 100, np.sin(b), np.cos(b),
                                                 g.is_near.to_numpy(), g.is_upwind.to_numpy()])
-        print(f"graph: {n:,} counties, {len(pairs):,} links, up to {k} per county", flush=True)
 
 
 def grid_path():
@@ -108,7 +134,9 @@ def grid_path():
 
 
 def build_grid(graph, db=data.DB):
-    """[hour since 2018-01-01, county, GRID input] float16 on disk, raw values (NaN = missing)."""
+    """[hour since EPOCH0, county, GRID input] float16 on disk, raw values (NaN = missing)."""
+    if BUNDLE is not None:
+        return np.load(BUNDLE / "grid.npy", mmap_mode="r")
     path = grid_path()
     meta = OUT / "grid.json"
     stamp = {"warehouse_mtime": Path(db).stat().st_mtime, "grid": GRID, "regions": len(graph.regions)}
@@ -196,6 +224,27 @@ class DeviceGrid:
         x = torch.cat([torch.nan_to_num(x, nan=0.0), miss.float()], dim=-1) * mask.unsqueeze(-1)
         return torch.cat([x, self.edge[regions]], dim=-1), mask
 
+    def node_x(self, regions, hours):
+        """Counties' own grid inputs at their hours: regions, hours [...] -> [..., 2F] (scaled values, flags)."""
+        x = self.values[hours - self.h0, regions].float()
+        miss = torch.isnan(x)
+        return torch.cat([torch.nan_to_num(x, nan=0.0), miss.float()], dim=-1)
+
+    def links(self, regions, fanout=None, sample=False):
+        """Counties' links: regions [...] -> neighbours [..., k] (padding -> county 0), edge inputs [..., k, 5],
+        mask [..., k]. With fanout, k = fanout: random links if sample, else the nearest."""
+        nbr, edge = self.nbr[regions], self.edge[regions]
+        if fanout and fanout < nbr.shape[-1]:
+            if sample:
+                score = torch.rand(nbr.shape, device=nbr.device).masked_fill(nbr < 0, -1.0)
+                idx = score.topk(fanout, dim=-1).indices
+                nbr = nbr.gather(-1, idx)
+                edge = edge.gather(-2, idx.unsqueeze(-1).expand(*idx.shape, edge.shape[-1]))
+            else:
+                nbr, edge = nbr[..., :fanout], edge[..., :fanout, :]
+        mask = nbr >= 0
+        return nbr.clamp(min=0), edge, mask
+
 
 def neighbour_inputs(grid, scale, graph, regions, hours):
     """For rows (region index, hour index): neighbour inputs [n, K, 2F + 5] and mask [n, K]."""
@@ -248,24 +297,58 @@ class Summary(nn.Module):
 
 
 class GraphNet(nn.Module):
-    def __init__(self, kind, n_num, n_county, n_state, d_nb):
+    """hp: DEFAULTS' network settings (E57b's network when left out). d_nb = 2F + 5, F = len(GRID)."""
+
+    def __init__(self, kind, n_num, n_county, n_state, d_nb, hp=None):
         super().__init__()
-        self.kind = kind
+        hp = DEFAULTS | (hp or {})
+        (w1, w2, w3), d, p = hp["width"], hp["d"], hp["dropout"]
+        self.kind, self.rounds, self.fanout = kind, int(hp["rounds"]), int(hp["fanout"])
         self.emb = nn.ModuleList([nn.Embedding(12, 4), nn.Embedding(24, 6), nn.Embedding(8, 4),
                                   nn.Embedding(n_state, 8), nn.Embedding(n_county, 16)])
         width = n_num + 4 + 6 + 4 + 8 + 16
-        self.trunk = nn.Sequential(nn.Linear(width, 512), nn.LayerNorm(512), nn.SiLU(), nn.Dropout(DROPOUT),
-                                   nn.Linear(512, 256), nn.LayerNorm(256), nn.SiLU(), nn.Dropout(DROPOUT))
-        self.summary = None if kind == "none" else Summary(kind, d_nb, 256)
-        self.top = nn.Sequential(nn.Linear(256 + (0 if kind == "none" else 64), 128), nn.LayerNorm(128), nn.SiLU(),
-                                 nn.Dropout(DROPOUT))
-        self.head = nn.Linear(128, 1)
+        self.trunk = nn.Sequential(nn.Linear(width, w1), nn.LayerNorm(w1), nn.SiLU(), nn.Dropout(p),
+                                   nn.Linear(w1, w2), nn.LayerNorm(w2), nn.SiLU(), nn.Dropout(p))
+        d_x = d_nb - 5                                           # a county's own grid inputs (values, flags)
+        if kind != "none" and self.rounds > 1:
+            # inner[r - 1] summarises the links of a county r links away; update[r - 1] joins it to the
+            # county's own inputs. The farthest counties (r = rounds) send their inputs only.
+            child = [d_x if r + 1 == self.rounds else d for r in range(1, self.rounds)]
+            self.inner = nn.ModuleList([Summary(kind, c + 5, d_x, d, hp["heads"]) for c in child])
+            self.update = nn.ModuleList([nn.Sequential(nn.Linear(d_x + d, d), nn.LayerNorm(d), nn.SiLU())
+                                         for _ in child])
+            d_nb = d + 5
+        self.summary = None if kind == "none" else Summary(kind, d_nb, w2, d, hp["heads"])
+        self.top = nn.Sequential(nn.Linear(w2 + (0 if kind == "none" else d), w3), nn.LayerNorm(w3), nn.SiLU(),
+                                 nn.Dropout(p))
+        self.head = nn.Linear(w3, 1)
 
-    def forward(self, num, cats, nb=None, mask=None):
+    def forward(self, num, cats, nb=None, mask=None, where=None):
+        """nb, mask: the direct links' inputs (1 round); where = (DeviceGrid, regions, hours, known) otherwise."""
         h = self.trunk(torch.cat([num] + [e(cats[:, i]) for i, e in enumerate(self.emb)], dim=1))
         if self.summary is not None:
+            if self.rounds > 1:
+                nb, mask = self.deep(*where)
             h = torch.cat([h, self.summary(h, nb, mask)], dim=1)
         return self.head(self.top(h)).squeeze(1)
+
+    def deep(self, grid, regions, hours, known):
+        """Every direct link's state after rounds - 1 rounds of its own links' messages, plus the edge inputs."""
+        nbr, edge, mask = grid.links(regions)
+        state = self.state(1, grid, nbr, hours[:, None].expand_as(nbr))
+        return torch.cat([state, edge], dim=-1), mask & known[:, None]
+
+    def state(self, r, grid, regions, hours):
+        """The state of counties r links from the scored county: regions, hours [...] -> [..., size]."""
+        x = grid.node_x(regions, hours)
+        if r == self.rounds:
+            return x
+        nbr, edge, mask = grid.links(regions, self.fanout, sample=self.training)
+        child = self.state(r + 1, grid, nbr, hours.unsqueeze(-1).expand_as(nbr))
+        k = nbr.shape[-1]
+        msg = torch.cat([child, edge], dim=-1).reshape(-1, k, child.shape[-1] + 5)
+        s = self.inner[r - 1](x.reshape(-1, x.shape[-1]), msg, mask.reshape(-1, k))
+        return self.update[r - 1](torch.cat([x, s.reshape(*regions.shape, -1)], dim=-1))
 
 
 # ---------- inputs for a set of rows ----------
@@ -283,40 +366,64 @@ class Rows:
     def __len__(self):
         return len(self.num)
 
-    def batch(self, idx, grid, scale, graph, kind):
+    def batch(self, idx, grid, scale, graph, kind, rounds=1):
+        """The network's inputs for rows idx: (num, cats, nb, mask, where); see GraphNet.forward."""
         num = torch.from_numpy(self.num[idx]).to(DEVICE, non_blocking=True)
         cats = torch.from_numpy(self.cats[idx]).to(DEVICE, non_blocking=True)
         if kind == "none":
-            return num, cats, None, None
+            return num, cats, None, None, None
         reg = self.region[idx]
+        if rounds > 1:
+            if not isinstance(grid, DeviceGrid):
+                raise RuntimeError("more than one message round needs the grid on a GPU")
+            r = torch.from_numpy(np.where(reg >= 0, reg, 0)).to(DEVICE)
+            return num, cats, None, None, (grid, r, torch.from_numpy(self.hour[idx]).to(DEVICE),
+                                           torch.from_numpy(reg >= 0).to(DEVICE))
         if isinstance(grid, DeviceGrid):
             r = torch.from_numpy(np.where(reg >= 0, reg, 0)).to(DEVICE)
             nb, mask = grid.gather(r, torch.from_numpy(self.hour[idx]).to(DEVICE))
-            return num, cats, nb, mask & torch.from_numpy(reg >= 0).to(DEVICE)[:, None]
+            return num, cats, nb, mask & torch.from_numpy(reg >= 0).to(DEVICE)[:, None], None
         nb, mask = neighbour_inputs(grid, scale, graph, np.where(reg >= 0, reg, 0), self.hour[idx])
         mask &= (reg >= 0)[:, None]
-        return num, cats, torch.from_numpy(nb).to(DEVICE), torch.from_numpy(mask).to(DEVICE)
+        return num, cats, torch.from_numpy(nb).to(DEVICE), torch.from_numpy(mask).to(DEVICE), None
+
+
+def rows_per_pass(net, rows):
+    """Rows per forward pass: `rows` for one round; fewer for more rounds, whose cost grows by fanout per round."""
+    if net.kind == "none" or net.rounds == 1:
+        return rows
+    return min(rows, max(256, 16_384 // net.fanout ** (net.rounds - 1)))
 
 
 def predict(net, rows, grid, scale, graph, step=32_768):
     net.eval()
+    step = rows_per_pass(net, step)
     out = []
     with torch.no_grad():
         for i in range(0, len(rows), step):
             idx = np.arange(i, min(i + step, len(rows)))
-            out.append(torch.sigmoid(net(*rows.batch(idx, grid, scale, graph, net.kind))).float().cpu().numpy())
+            b = rows.batch(idx, grid, scale, graph, net.kind, net.rounds)
+            out.append(torch.sigmoid(net(*b)).float().cpu().numpy())
     return np.concatenate(out) if out else np.zeros(0, np.float32)
 
 
-def train(kind, rows, sizes, base, grid, scale, graph, seed, epochs, val=None, folder=None):
+def train(kind, rows, sizes, base, grid, scale, graph, seed, epochs, val=None, folder=None, hp=None,
+          on_epoch=None, label="2024 sample"):
+    """hp: DEFAULTS' settings (E57b's when left out). on_epoch(epoch, score) runs after each validation (E61's
+    early stop raises there). A batch too big for one pass is run in parts and their gradients added, so the
+    update is the same as one pass over the whole batch."""
+    hp = DEFAULTS | (hp or {})
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
     d_nb = 2 * len(GRID) + 5
-    net = GraphNet(kind, d_nb=d_nb, **sizes).to(DEVICE)
+    net = GraphNet(kind, d_nb=d_nb, hp=hp, **sizes).to(DEVICE)
     with torch.no_grad():
         net.head.bias.fill_(float(np.log(base / (1 - base))))
-    opt = torch.optim.AdamW(net.parameters(), lr=LR, weight_decay=WEIGHT_DECAY)
-    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=MAX_EPOCHS * -(-len(rows) // BATCH))
+    batch = int(hp["batch"])
+    part = rows_per_pass(net, batch)
+    opt = torch.optim.AdamW(net.parameters(), lr=hp["lr"], weight_decay=hp["weight_decay"])
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=hp.get("epochs", MAX_EPOCHS)
+                                                       * -(-len(rows) // batch))
     loss_fn = nn.BCEWithLogitsLoss(reduction="none")
     y_t, w_t = torch.from_numpy(rows.y), torch.from_numpy(rows.w)
     scores = []
@@ -324,15 +431,18 @@ def train(kind, rows, sizes, base, grid, scale, graph, seed, epochs, val=None, f
         net.train()
         t0 = time.time()
         perm = rng.permutation(len(rows))
-        for i in range(0, len(rows), BATCH):
-            idx = perm[i:i + BATCH]
-            num, cats, nb, mask = rows.batch(idx, grid, scale, graph, kind)
-            drop = torch.rand(len(idx), device=DEVICE) < COUNTY_DROP
-            cats[:, 4] = torch.where(drop, torch.zeros_like(cats[:, 4]), cats[:, 4])
-            yb, wb = y_t[idx].to(DEVICE), w_t[idx].to(DEVICE)
-            loss = (loss_fn(net(num, cats, nb, mask), yb) * wb).sum() / wb.sum()
+        for i in range(0, len(rows), batch):
+            idx = perm[i:i + batch]
+            total = w_t[idx].sum().to(DEVICE)
             opt.zero_grad(set_to_none=True)
-            loss.backward()
+            for j in range(0, len(idx), part):
+                sub = idx[j:j + part]
+                num, cats, nb, mask, where = rows.batch(sub, grid, scale, graph, kind, net.rounds)
+                drop = torch.rand(len(sub), device=DEVICE) < hp["county_drop"]
+                cats[:, 4] = torch.where(drop, torch.zeros_like(cats[:, 4]), cats[:, 4])
+                yb, wb = y_t[sub].to(DEVICE), w_t[sub].to(DEVICE)
+                loss = (loss_fn(net(num, cats, nb, mask, where), yb) * wb).sum() / total
+                loss.backward()
             opt.step()
             sched.step()
         if folder is not None:
@@ -340,8 +450,10 @@ def train(kind, rows, sizes, base, grid, scale, graph, seed, epochs, val=None, f
         if val is not None:
             p = predict(net, val, grid, scale, graph)
             scores.append(float(average_precision_score(val.y, p, sample_weight=val.w)))
-            print(f"{kind} seed {seed} epoch {epoch + 1}: 2024 sample PR-AUC {scores[-1]:.4f} "
+            print(f"{kind} seed {seed} epoch {epoch + 1}: {label} PR-AUC {scores[-1]:.4f} "
                   f"({time.time() - t0:.0f}s)", flush=True)
+            if on_epoch is not None:
+                on_epoch(epoch + 1, scores[-1])
     return net, scores
 
 
@@ -409,6 +521,12 @@ def device_grid(raw, scale, graph, first, last):
                       min(len(raw), hour_index(pd.Timestamp(f"{last + 1}-01-01"))))
 
 
+def bundle_rows(years):
+    """The bundle's training rows (ft.train_rows, sampled and weighted) for `years`."""
+    df = pd.read_parquet(BUNDLE / "train_rows.parquet")
+    return df[pd.to_datetime(df.block_start).dt.year.isin(years)].reset_index(drop=True)
+
+
 def setup(years, extra=1):
     """extra: years after the training years kept on the GPU too (select: 2024 for validation and scoring)."""
     graph = Graph()
@@ -417,7 +535,7 @@ def setup(years, extra=1):
     grid = device_grid(raw, scale, graph, years[0], years[-1] + extra)
     cols = own_features()
     t0 = time.time()
-    train_df = ft.train_rows(years)
+    train_df = bundle_rows(years) if BUNDLE is not None else ft.train_rows(years)
     print(f"training rows {years[0]}-{years[-1]}: {len(train_df):,}, {int(train_df.y.sum()):,} positives "
           f"({time.time() - t0:.0f}s)", flush=True)
     prep = nt.Prep().fit(train_df, cols)

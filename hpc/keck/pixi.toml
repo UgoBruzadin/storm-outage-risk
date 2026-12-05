@@ -1,0 +1,26 @@
+# The environment for Chapman's Keck cluster (V100 16 GB, NVIDIA driver 530 = CUDA <= 12.1, CentOS 7), for E61's
+# graph-network search (ml/gnn_search.py). The project's `nn` environment (Python 3.14, PyTorch for CUDA 12) can't
+# run there: PyTorch built for CUDA 12.6+ fails on driver 530, so this pins PyTorch 2.7.1 built for CUDA 11.8.
+# Runs inside an Ubuntu container (see e61_search.sbatch): the host's glibc is 2.17.
+#
+#   pixi install --manifest-path hpc/keck/pixi.toml
+#   pixi run --manifest-path hpc/keck/pixi.toml python -m ml.gnn_search ...
+[workspace]
+name = "storm-keck-gnn"
+channels = ["conda-forge"]
+platforms = ["linux-64"]
+
+[dependencies]
+python = "3.12.*"
+pandas = ">=3.1.0,<4"
+pyarrow = ">=21,!=25.0.0"
+scipy = "*"
+scikit-learn = ">=1.9.1,<2"
+pyyaml = "*"
+psutil = "*"
+xgboost = "*"
+optuna = ">=5.1,<6"
+
+[pypi-dependencies]
+torch = { version = "==2.7.1", index = "https://download.pytorch.org/whl/cu118" }
+duckdb = "==2.0.0"

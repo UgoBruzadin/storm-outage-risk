@@ -861,6 +861,36 @@ Eleven quick analyses reusing the saved 2025 predictions, the forecast archive a
   - **Attention + XGBoost passes on both years:** +3.5% on 2024, +1.7% on 2025, every seed. It is the first network result to survive 2025 (E57a's average: −0.1%). It is a candidate for the headline, not the headline: the gain is small, it needs a live version (no outage data, E55's live recipe) and the 2026 blind test.
   - **Max-pool and attention tie on 2025.** Attention was the one averaged because it scored best on 2024; there's no reason to prefer it beyond that.
 
+### E61. Tuning the attention graph network, multi-round messages included (plan, fixed before any result)
+- **Question:** E57b's network was run with the settings it was first written with (learning rate, sizes,
+  dropout, one round of messages). Do better settings, or news that travels more than one link, beat it?
+- **Years:** 2024 picked E57b's epochs and arm, and 2025 has been scored once, so tuning must not touch either.
+  Trained on 2020–2022 and scored on **2023**; 2024 checks the one winner; 2025 is not used to choose anything.
+- **Code:** `ml/gnn_search.py` (Optuna), on E57b's network in `ml/gnn_counties.py`, whose settings are now
+  arguments (`DEFAULTS`: E57b's exactly). Run on Chapman's Keck cluster (V100 16 GB, `hpc/keck/`) from a bundle
+  of the graph, the hour × county grid for 2020–2024 and the training rows (`ml/gnn_bundle.py`, 4.5 GB).
+- **The 2023 score:** weighted PR-AUC on 2023's sampled training rows (every outage, a weighted share of the
+  rest) with the weather that actually happened, after every epoch. Not the HRRR forecasts: they enter at 2024.
+- **Multi-round messages:** with 1 round (E57b) a county reads its direct links' grid inputs. With 2 rounds each
+  link first summarises its own links (same layer kind), so a storm two links away reaches the county; 3 rounds,
+  three links. From the 2nd round on each county reads `fanout` links: random in training, the nearest when
+  scoring. A 2% check: 2 rounds of 8 links cost 4.5× one round, 2 of 16 8×, 3 of 8 43×, so 3 rounds read 4.
+- **Search:** 40 trials, one seed each, TPE; E57b's settings are trial 0. Ranges: learning rate 2e-4–5e-3 (log),
+  weight decay 1e-6–1e-2 (log), dropout 0–0.4, unknown-county share 0–0.3, batch 2,048–16,384, widths
+  256-128-64 / 512-256-128 / 1024-512-256, summary 32 / 64 / 128 numbers, 2 / 4 / 8 heads, 1–3 rounds, 8 or 16
+  links (2 rounds), 4 / 6 / 8 epochs (the cosine schedule's length). A trial's score is its best epoch. Stopped
+  early: below the median of earlier trials at the same epoch (from epoch 2, after 8 trials), out of GPU memory,
+  or longer than 4 hours.
+- **Confirm:** E57b's settings and the 5 best trials, each with 3 new seeds (1–3), scored every epoch on 2023;
+  epochs chosen by the seeds' mean. One seed's score moves by about 0.001–0.0035 on E57b's 2024 sample, so a
+  setting is only preferred over E57b's if its seed mean is higher and at least 2 of 3 seeds beat E57b's mean.
+- **2024 check:** the winner (if any) refitted on 2020–2023 for its epochs and scored on every 2024 decision with
+  the newest HRRR run, against E57b's attention arm by E55's rule, alone and averaged with XGBoost.
+- **2025:** E57b already scored it, so a new 2025 score would be a second look and is reported as one; the clean
+  test of a tuned network is the 2026 blind test.
+- **Seen before the plan:** only that every setting runs (one epoch on 2% of rows, scores not comparable), and
+  that E57b's settings run through the search on 2% of rows.
+
 ---
 
 ## Open experiments

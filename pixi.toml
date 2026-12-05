@@ -124,6 +124,7 @@ system-requirements = { cuda = "12" }
 
 [feature.nn.dependencies]
 pytorch = { version = "*", build = "cuda*" }
+optuna = ">=5.1.0,<6"
 
 [environments]
 default = { features = ["dev", "dbt", "models"], solve-group = "default" }
