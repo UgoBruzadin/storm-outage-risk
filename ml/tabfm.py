@@ -54,6 +54,10 @@ ARMS = {
     # fine-tuning run: the select run's checkpoint for 2024, the test run's for 2025)
     **{f"TabICL fine-tuned, {s:.0%} synthetic": dict(model="tabicl", rows=20_000, pos_share=0.10, estimators=4,
                                                      finetune=s) for s in (0.0, 0.25, 0.5)},
+    # E62: Kumo "small" with E58's shipped context (50,000 rows, 2% outages, the same draws), read by weights
+    # fine-tuned with ml/tabfm_finetune.py --model kumo
+    **{f"Kumo fine-tuned, {s:.0%} synthetic": dict(model="kumo", size="small", rows=kt.CONTEXT, pos_share=0.02,
+                                                   finetune=s) for s in (0.0, 0.25, 0.5)},
 }
 
 
@@ -92,6 +96,15 @@ def fit_predict(arm, pool, xs, seed):
         m.fit(cx, cy)
         out = [shift_odds(m.predict_proba(np.asarray(x, np.float32), context_size=arm["context_size"],
                                           batch_size=arm["batch"], seed=seed)[:, 1], shift) for x in xs]
+    elif arm["model"] == "kumo":
+        from ml.tabfm_finetune import kumo_load
+        cs = kt.context_seed(seed, 0)                    # E58's draw for this seed: only the weights differ
+        cx, cy, shift = kt.draw_context(pool, arm["rows"], arm["pos_share"], cs)
+        kt._MODELS.clear()
+        kt._MODELS[arm["size"]] = kumo_load(arm.get("model_path"))
+        out = kt.kumo_fit_predict(dict(size=arm["size"], estimators=1), cx, cy, shift, xs, cs)
+        kt._MODELS.clear()
+        m = None
     else:
         cx, cy, shift = kt.draw_context(pool, arm["rows"], arm["pos_share"], seed)
         if arm["model"] == "tabicl":
@@ -121,7 +134,7 @@ def chances(name, meta, x, years, seed):
     arm = dict(ARMS[name])
     if "finetune" in arm:
         from ml.tabfm_finetune import ckpt_path
-        ckpt = ckpt_path("select" if years[-1] == 2023 else "test", arm["finetune"], seed)
+        ckpt = ckpt_path("select" if years[-1] == 2023 else "test", arm["finetune"], seed, arm["model"])
         if not ckpt.exists():
             raise FileNotFoundError(f"{ckpt}: run ml.tabfm_finetune first")
         arm["model_path"] = str(ckpt)

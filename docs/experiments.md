@@ -913,6 +913,25 @@ Eleven quick analyses reusing the saved 2025 predictions, the forecast archive a
     better, and 16–18% below attention + XGBoost (0.1217). The gain on 2023 did not carry to the next year. The
     seed-0 pilot averaged with XGBoost tied XGBoost (+0.1%, −1.7 to +2.3%; `tabfm_pilot_2024.csv`).
 
+### E62. Fine-tuning Kumo Tabular the same way (plan, fixed before any result)
+- **Question:** does E60's answer hold for a second foundation model? Kumo Tabular "small" as it ships (E58: 50,000
+  rows, 2% outages) scores 0.0987 on the USA in 2024, 16% below XGBoost.
+- **Setup:** E60's, through `ml/tabfm_finetune.py --model kumo`: the same tables (4,000 context + 1,000 query rows,
+  10% outages, query year apart from the context years), the same synthetic chances, optimiser, schedule, early
+  stopping and 2023 validation draw. What differs:
+  - **Weights:** Kumo Tabular small (27.5M). Its row embedding (1.7M weights, which every cell passes through)
+    stays frozen, as TabICL's column embedder did: the table then takes 2.4–2.6 GB instead of about 28 GB, at
+    0.5 s a step on the RTX 3070. The other 25.8M weights (the in-context block) learn.
+  - **Loss:** Kumo gives chances, not log-odds, so the loss is −log(chance of the true class) on the query rows.
+  - **Synthetic tables:** TabICL's generator (`mix_scm`, as E60). Kumo's package has the parts of a generator but
+    not its pretraining recipe, so these are not Kumo's own pretraining tables.
+  - **Validation and scoring context:** E58's shipped one (50,000 rows, 2% outages, E58's draw for each seed),
+    so on 2024 the fine-tuned arms differ from E58's arm only in the weights.
+- **Arms and rule:** 0%, 25% and 50% synthetic, 3 seeds each, run on the local RTX 3070. 2023 picks the step,
+  2024 picks the arm (E55's rule against XGBoost, and against attention + XGBoost), 2025 is scored once.
+- **Seen before the plan:** an 8-step smoke run (memory and speed) and the pretrained score on seed 0's 2023
+  validation draw (0.1030), each run's step 0.
+
 ---
 
 ## Open experiments
