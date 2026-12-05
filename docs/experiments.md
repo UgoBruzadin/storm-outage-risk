@@ -903,6 +903,15 @@ Eleven quick analyses reusing the saved 2025 predictions, the forecast archive a
 - **References and rule:** E59's: E55's rule against XGBoost, and each arm also against E57b attention + XGBoost.
   TabICL as it ships (20,000 rows, 10% outages) is on the same rows. 2023 picks the step count only, 2024 picks the
   arm, 2025 is scored once.
+- **Result (2026-12-05; runs on Chapman's Keck cluster, V100 16 GB, `hpc/keck/`):** fine-tuning helps on 2023 and
+  not on 2024. No arm is kept, so none goes on to 2025.
+  - **2023 check:** every run beat the starting weights on its own validation draw. Less synthetic data was better
+    for every seed: 0% gained 19–23% (best steps 3,000–4,000; seed 0 was still gaining at the 4,000-step cap), 25%
+    gained 13–20%, 50% gained 10–16%.
+  - **2024** (`ml/results/tabfm_2024_e60.csv`, `tabfm_2024_e60_vs_gnn.csv`; XGBoost 0.1171): TabICL as it ships
+    0.1006; fine-tuned 0.1001 (0% synthetic), 0.1020 (25%), 0.1011 (50%). All are 13–15% below XGBoost, 0 of 3 seeds
+    better, and 16–18% below attention + XGBoost (0.1217). The gain on 2023 did not carry to the next year. The
+    seed-0 pilot averaged with XGBoost tied XGBoost (+0.1%, −1.7 to +2.3%; `tabfm_pilot_2024.csv`).
 
 ---
 

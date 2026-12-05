@@ -40,6 +40,7 @@ Usage:
 """
 import argparse
 import json
+import os
 import time
 from pathlib import Path
 
@@ -83,6 +84,9 @@ def context_seed(seed, bag):
 
 
 def area():
+    """mo-il or usa, from the warehouse's states; STORM_AREA sets it where only the caches were copied (the HPC)."""
+    if os.environ.get("STORM_AREA"):
+        return os.environ["STORM_AREA"]
     return "mo-il" if data.warehouse_states() == ["17", "29"] else "usa"
 
 
