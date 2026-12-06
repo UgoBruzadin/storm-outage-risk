@@ -9,7 +9,7 @@
 # before building). To read the published Hugging Face dataset instead, set
 # APP_DATA=hf://datasets/<user>/<dataset> at run time.
 
-FROM ghcr.io/prefix-dev/pixi:0.53.0 AS build
+FROM ghcr.io/prefix-dev/pixi:0.84.2 AS build
 WORKDIR /app
 COPY pixi.toml pixi.lock ./
 RUN pixi install --locked -e app

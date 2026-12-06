@@ -270,13 +270,15 @@ svg { display: block; width: 100%; height: auto; overflow: visible; }
   .bar-right { gap: 6px; }
   .bar a { white-space: nowrap; }
   .bar .home { display: none; }                         /* "← Live forecast" is the way home on phones */
-  .bar a[data-t="nav.portfolio"] { display: none; }   /* still linked at the end of the page */
+  .bar a[data-t="nav.portfolio"], .bar a[data-t="nav.code_on_github"] { display: none; }   /* still linked at the end of the page */
 }
 @media (prefers-reduced-motion: reduce) {
   .src, .table-card, .card-body { transition: none; }
   .flow path, .flow-v path { animation: none; }
 }
 </style>
+<script data-goatcounter="https://ugonunes.goatcounter.com/count"
+        async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
 <div class="progress" aria-hidden="true"></div>
@@ -285,6 +287,7 @@ svg { display: block; width: 100%; height: auto; overflow: visible; }
   <span class="bar-right">
     <a href="usa/" data-t="nav.app"></a>
     <a href="https://ugobruzadin.github.io/portfolio/" data-t="nav.portfolio"></a>
+    <a href="https://github.com/UgoBruzadin/storm-outage-risk" data-t="nav.code_on_github"></a>
     <a href="writeup/" data-t="nav.writeup"></a>
     <button class="theme" type="button"></button>
   </span>
@@ -313,6 +316,15 @@ svg { display: block; width: 100%; height: auto; overflow: visible; }
   </div>
   <p class="totals" id="storm-totals"></p>
   <p class="note"><span data-t="storm.display"></span> <span data-t="storm.zoom_hint"></span></p>
+</section>
+
+<section class="slide" id="value">
+  <p class="kicker" data-t="value.kicker"></p>
+  <h2 id="value-title"></h2>
+  <p class="lead" data-t="value.lead"></p>
+  <svg id="value-chart" role="img" aria-label="Net value in 2025 of staging repair crews on each forecast, lower 48, with 95% ranges"></svg>
+  <p class="callout" id="value-versus"></p>
+  <p class="note" id="value-note"></p>
 </section>
 
 <section class="slide" id="data">
@@ -373,7 +385,7 @@ svg { display: block; width: 100%; height: auto; overflow: visible; }
 <section class="slide" id="ladder">
   <p class="kicker" data-t="ladder.kicker"></p>
   <h2 id="ladder-title"></h2>
-  <svg id="ladder-chart" role="img" aria-label="How many times better than warnings and outlook alone, with 95% ranges, for each version"></svg>
+  <svg id="ladder-chart" role="img" aria-label="Each version's score as a multiple of warnings and outlook alone, with 95% ranges, for each version"></svg>
     <p class="note" id="ladder-previous"></p>
   <p class="note" id="ladder-note"></p>
 </section>
@@ -685,6 +697,7 @@ Promise.all([
   pipeline(data);
   // charts drawn at their real width (text stays legible on phones); redrawn, finished, on resize
   const charts = [
+    ["#value-chart", () => valueChart(data)],
     ["#heartbeat", animate => heartbeat(data, animate)],
     ["#persistence", animate => persistence(data, animate)],
     ["#timeline", animate => timeline(data, animate)],
@@ -698,7 +711,9 @@ Promise.all([
     ["#holds-chart", animate => holdsUp(data, animate)],
     ["#map-place", animate => trees(data, features, states, fc, animate)],
   ];
-  charts.forEach(([, draw]) => draw(true));
+  // motion only where it carries meaning: the storm replay, the data pipeline and the maps; the rest draw finished
+  const ANIMATED = new Set(["#map-acc", "#map-place"]);
+  charts.forEach(([sel, draw]) => draw(ANIMATED.has(sel)));
   const redraw = () => charts.forEach(([sel, draw]) => { d3.select(sel).selectAll("*").remove(); draw(false); });
   let lastWidth = innerWidth;
   addEventListener("resize", () => {
@@ -741,8 +756,9 @@ function legend(svg, x, y, w, colors, domain, ticks, format, title) {
   g.append("text").attr("x", 0).attr("y", -6).text(title);
 }
 
-// the live forecast from the storm-outage-live repo, refreshed by its hourly job: latest.json, and hours/ for the past 12 hours
+// the live forecast from the storm-outage-live repo, refreshed by its hourly job: latest.json, and hours/ (with its index.json) for the time slider
 const LIVE = "https://raw.githubusercontent.com/UgoBruzadin/storm-outage-live/main";
+const PAST_HOURS = 23;                                   // the slider: the newest forecast and up to 23 saved before it
 function liveNow(data, allFeatures, allStates) {
   const features = allFeatures.filter(f => LIVE_STATES.includes(f.properties.state));
   const states = allStates.filter(s => LIVE_STATES.includes(s.properties.name));
@@ -777,9 +793,9 @@ function liveNow(data, allFeatures, allStates) {
       if (top[0][1] < 0.01) list.append("li").attr("class", "calm").text(Tp("live.calm"));
       list.selectAll("li.row").data(top).join("li").attr("class", "row")
         .html(([id, p, low, high]) => `<b>${names.get(id)}</b><em>${pct1(p)}</em><span>${pct1(low)}–${pct1(high)}</span>`);
-      const hours = (Date.now() - new Date(latest.decision_hour)) / 3600e3;
-      const decided = clock(d.decision_hour, { weekday: "short", hour: "numeric", timeZoneName: "short" });
-      status.innerHTML = hours > 3 ? T("live.stale", { hours: Math.floor(hours) })
+      const hours = (Date.now() - new Date(latest.generated_at)) / 3600e3;   // the kicker's "updated" clock
+      const decided = clock(d.decision_hour, { weekday: "short", month: "short", day: "numeric", hour: "numeric", timeZoneName: "short" });
+      status.innerHTML = hours > 3 ? T("live.stale", { hours: Math.round(hours) })
         : T("live.status", { decided, runs: d.runs_used.length });
       scrub.value = k;
       d3.select("#live .when").text(Tp("live.when", { decided }));
@@ -800,7 +816,7 @@ function liveNow(data, allFeatures, allStates) {
     show(0);
     repaint.push(() => show(i));
 
-    // the 12 hours before the newest forecast; an hour the job missed has no file, and is left out and counted
+    // the last saved forecasts before the newest (hours/index.json lists every saved hour; a missed hour is a gap)
     function stop() { clearInterval(timer); timer = null; button.textContent = Tp("storm.play"); }
     scrub.addEventListener("input", () => { stop(); show(+scrub.value); });
     button.addEventListener("click", () => {
@@ -809,16 +825,20 @@ function liveNow(data, allFeatures, allStates) {
       button.textContent = Tp("storm.pause");
       timer = setInterval(() => { if (i >= frames.length - 1) { stop(); return; } show(i + 1); }, 650);
     });
-    const past = d3.range(1, 13).map(k => new Date(+new Date(latest.decision_hour) - k * 3600e3).toISOString().slice(0, 13));
-    Promise.all(past.map(t => d3.json(`${LIVE}/hours/${t.replace(/[-T]/g, "/")}.json`).catch(() => null))).then(found => {
-      const saved = found.filter(Boolean).reverse();
+    d3.json(`${LIVE}/hours/index.json`, { cache: "no-cache" }).then(index => {
+      const newest = latest.decision_hour.slice(0, 13);
+      const past = index.filter(t => t < newest).slice(-PAST_HOURS);
+      return Promise.all(past.map(t => d3.json(`${LIVE}/hours/${t.replace(/[-T]/g, "/")}.json`).catch(() => null)));
+    }).then(found => {
+      const saved = found.filter(Boolean);
       if (!saved.length) return;
       frames = [...saved, latest];
       scrub.max = frames.length - 1;
       show(frames.length - 1);
       document.querySelector("#live .controls").style.display = "";
-      document.querySelector("#live-saved").textContent = Tp("live.saved", { n: saved.length });
-    });
+      const day = t => clock(t, { weekday: "short", month: "short", day: "numeric", hour: "numeric", timeZoneName: "short" });
+      document.querySelector("#live-saved").textContent = Tp("live.saved", { n: frames.length, first: day(saved[0].decision_hour) });
+    }).catch(() => {});
   }).catch(() => { status.innerHTML = T("live.error"); });
 }
 
@@ -828,7 +848,7 @@ function storm(data, features, states, fc) {
   const scale = data.storm_scale || 1, P = v => (v == null ? null : v / scale);
   const W = 960, H = 640, mapH = 580;
   const svg = d3.select("#map-pred").attr("viewBox", `0 0 ${W} ${H}`).attr("aria-label", Tp("storm.map_label"));
-  document.querySelector("#storm-lead").innerHTML = T("storm.lead", { counties: fmt(data.counties.length) });
+  document.querySelector("#storm-lead").innerHTML = T("storm.lead", { counties: fmt(data.scope?.with_outages ?? data.counties.length) });
   const view = svg.append("g");
   const pc = countyMap(view, features, states, fc, W, mapH);
   const maxP = Math.min(0.6, d3.max(data.storm.flatMap(s => s.prob.map(P))) || 0.6);
@@ -904,7 +924,7 @@ function storm(data, features, states, fc) {
 function pipeline(data) {
   const el = document.querySelector("#data");
   document.querySelector("#tests").textContent = Tp("data.tests", { n: data.pipeline.tests });
-  document.querySelector("#data-lead").innerHTML = T("data.lead", { counties: fmt(data.pipeline.counties) });
+  document.querySelector("#data-lead").innerHTML = T("data.lead", { counties: fmt(data.scope?.with_outages ?? data.pipeline.counties), regions: fmt(data.pipeline.counties) });
   const big = document.querySelector("#periods");
   onEnter(el, () => {
     el.classList.add("played");
@@ -1115,17 +1135,12 @@ function holdsUp(data, animate) {
   document.querySelector("#holds-lead").innerHTML = T(`holds.tabs.${holdsTab}.lead`,
     { thin: or((data.scope || {}).thin, fmt) });
   document.querySelector("#holds-note").innerHTML = T(`holds.tabs.${holdsTab}.note`);
-  const times = v => `${v.toFixed(1)}×`, share = v => `${Math.round(v * 100)}%`;
+  const times = v => `${v.toFixed(1)}×`;
   let rows, keys, baseline = 1, fmtV = times;
   if (holdsTab === "years") {
     keys = [[tt.key_without, light], [tt.key_with, "var(--accent)"]];
     rows = h.years.map(y => ({ label: String(y.year), bars: [{ v: y.without, c: light },
       ...(y.with ? [{ v: y.with, c: "var(--accent)", strong: true }] : [])] }));
-  } else if (holdsTab === "storms") {
-    keys = [[tt.key_model, "var(--accent)"], [tt.key_official, "var(--other)"]];
-    baseline = null; fmtV = share;
-    rows = h.storms.map(r => ({ label: tt.labels[r.key], sub: Tp("holds.tabs.storms.count", { n: fmt(r.n) }),
-      bars: [{ v: r.model, c: "var(--accent)", strong: true }, { v: r.official, c: "var(--other)" }] }));
   } else if (holdsTab === "counties") {
     keys = []; fmtV = v => `${v.toFixed(2)}×`;
     rows = [{ label: tt.seen, bars: [{ v: h.counties.seen, c: light }] },
@@ -1177,6 +1192,41 @@ function holdsUp(data, animate) {
   if (holdsSeen) play(); else onEnter(document.querySelector("#holds"), play);
 }
 
+
+// the cost slide: net value of staging crews on each forecast, lower 48, 2025, with 95% storm-day ranges (no motion)
+function valueChart(data) {
+  const v = data.value;
+  if (!v) { document.querySelector("#value").hidden = true; return; }
+  const M = d => (d < 0 ? "−$" : "$") + fmt(Math.abs(Math.round(d / 1e6))) + "M", row = k => v.rows.find(r => r.key === k), m = row("model");
+  const W = widthOf("#value-chart"), narrow = W < 600, left = narrow ? 0 : 250, labelH = narrow ? 20 : 0;
+  const bh = 22, rowH = labelH + bh + 16, order = ["model", "official", "weather", "perfect"];
+  document.querySelector("#value-title").innerHTML = T("value.title", { net: fmt(Math.round(m.net / 1e6)) });
+  document.querySelector("#value-versus").innerHTML = T("value.versus", { official: fmt(Math.round(row("official").net / 1e6)),
+    diff: fmt(Math.round(v.vs_official.diff / 1e6)), lo: M(v.vs_official.lo), hi: M(v.vs_official.hi),
+    ahead: pct(v.vs_official.ahead) });
+  const sc = v.scenarios.map(r => r.net);
+  document.querySelector("#value-note").innerHTML = T("value.note", { cut: pct(v.scenario.cut),
+    per_crew: fmt(v.scenario.customers_per_crew), pool: pct(v.scenario.pool_share), smin: M(d3.min(sc)),
+    smax: M(d3.max(sc)), neg: v.states_negative, staged: v.states_staged });
+  const lo = Math.min(0, d3.min(v.rows, r => r.lo)), hi = d3.max(v.rows, r => r.hi);
+  const x = d3.scaleLinear().domain([lo, hi]).range([0, W - left - 70]);
+  const svg = d3.select("#value-chart").attr("viewBox", "0 0 " + W + " " + order.length * rowH);
+  const g = svg.selectAll("g.row").data(order.map(row)).join("g").attr("class", "row")
+    .attr("transform", (d, i) => "translate(" + left + "," + i * rowH + ")");
+  const color = d => (d.key === "model" ? "var(--accent)" : d.key === "official" ? "var(--other)" : d.key === "weather" ? "var(--muted)" : "var(--idle)");
+  g.append("text").attr("class", "label").attr("x", narrow ? 0 : -14).attr("y", narrow ? 14 : bh / 2 + 5)
+    .attr("text-anchor", narrow ? "start" : "end").style("font-size", narrow ? "14px" : "15px")
+    .style("font-weight", d => (d.key === "model" ? 700 : 600)).text(d => Tp(`value.labels.${d.key}`));
+  g.append("rect").attr("y", labelH).attr("height", bh).attr("rx", 3).attr("fill", color)
+    .attr("x", d => x(Math.min(0, d.net))).attr("width", d => Math.max(2, Math.abs(x(d.net) - x(0))));
+  const mid = labelH + bh / 2;
+  g.append("line").attr("y1", mid).attr("y2", mid).attr("x1", d => x(d.lo)).attr("x2", d => x(d.hi))
+    .attr("stroke", "var(--ink-2)").attr("stroke-width", 1.5);
+  [d => x(d.lo), d => x(d.hi)].forEach(fx => g.append("line").attr("x1", fx).attr("x2", fx)
+    .attr("y1", mid - 6).attr("y2", mid + 6).attr("stroke", "var(--ink-2)").attr("stroke-width", 1.5));
+  g.append("text").attr("class", "label").attr("x", d => x(d.hi) + 8).attr("y", mid + 5)
+    .style("font-size", "14px").style("font-weight", d => (d.key === "model" ? 700 : 400)).text(d => M(d.net));
+}
 
 // rows of paired horizontal bars, with each row's label on the left (above the bars on phones)
 function barRows(sel, section, rows, domainMax, format, animate) {

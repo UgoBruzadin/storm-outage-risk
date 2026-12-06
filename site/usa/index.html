@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Storm Outage Risk</title>
-<!-- DRAFT (site-usa): the USA front page. Not published; wording to be reviewed before it ships. -->
+<!-- The USA front page (scripts/make_usa_site.py builds its data). -->
 <meta name="description" content="Will the power go out? An experimental, hourly forecast of storm power outages for every county in the lower 48 states.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
 <script>try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
@@ -39,11 +39,17 @@
       <div>
         <svg class="map" id="map" role="img" aria-label="Map of every county's chance of a new power outage in the next hours"></svg>
         <div class="legend" id="legend"></div>
+        <div class="player" id="player" hidden>
+          <button class="btn" id="play" type="button">▶ Play</button>
+          <input type="range" id="t" min="0" max="0" value="0" aria-label="Which forecast">
+          <span class="clock" id="clock"></span>
+        </div>
+        <p class="note" id="past-note" hidden></p>
         <p class="note">Click a county for its forecast. Zoom with two fingers, or Ctrl + scroll. The window is the 6
           hours starting 2 hours after the forecast hour.</p>
       </div>
       <aside class="card" id="card">
-        <p class="kicker">Highest chances now</p>
+        <p class="kicker" id="top-title">Highest chances now</p>
         <ul class="top" id="top"></ul>
         <p class="note" id="count"></p>
       </aside>
@@ -83,13 +89,15 @@
   USA.banner(document.getElementById("banner"), L);
 
   const m = USA.drawMap(document.getElementById("map"), map);
-  m.counties.style("fill", f => USA.fill(L.byId.has(f.id) ? L.byId.get(f.id).p : null, L.levels));
+  let F = L, picked = null;                     // the forecast on screen (the newest, or one from the slider)
+  const paint = () => m.counties.style("fill", f => USA.fill(F.byId.has(f.id) ? F.byId.get(f.id).p : null, F.levels));
+  paint();
   document.getElementById("legend").innerHTML = USA.legendItems(L.levels)
     .map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join("");
 
   const tip = USA.tip();
   m.counties.on("pointermove", (e, f) => {
-    const c = C[f.id], v = L.byId.get(f.id);
+    const c = C[f.id], v = F.byId.get(f.id);
     if (!c) return tip.hide();
     tip.show(e, `<b>${USA.esc(c.n)}, ${c.s}</b><br>${v ? USA.pct(v.p) : "no forecast"}`);
   }).on("pointerleave", () => tip.hide()).on("click", (e, f) => C[f.id] && show(f.id));
@@ -97,32 +105,64 @@
   const cardEl = document.getElementById("card");
   const listHtml = cardEl.innerHTML;
   function show(id, zoom) {
+    picked = id;
     m.select(id);
     if (zoom) m.zoomTo(id);
-    cardEl.innerHTML = USA.card(id, C[id], L) +
-      `<p class="note"><a href="#" id="back">← Highest chances now</a></p>`;
-    document.getElementById("back").onclick = e => { e.preventDefault(); m.select(null); m.reset(); list(); history.replaceState(null, "", location.pathname); };
+    cardEl.innerHTML = USA.card(id, C[id], F) +
+      `<p class="note"><a href="#" id="back">← Highest chances</a></p>`;
+    document.getElementById("back").onclick = e => { e.preventDefault(); picked = null; m.select(null); m.reset(); list(); history.replaceState(null, "", location.pathname); };
     history.replaceState(null, "", `?county=${encodeURIComponent(id)}`);
   }
   function list() {
     cardEl.innerHTML = listHtml;
-    const reliable = L.latest.counties.filter(([id]) => C[id] && !C[id].unreliable).sort((a, b) => b[1] - a[1]);
+    document.getElementById("top-title").textContent = F.past ? "Highest chances in this forecast" : "Highest chances now";
+    const reliable = F.latest.counties.filter(([id]) => C[id] && !C[id].unreliable).sort((a, b) => b[1] - a[1]);
     document.getElementById("top").innerHTML = reliable.slice(0, 10).map(([id, p]) => {
       const lv = USA.levelOf(p, L.levels);
       return `<li data-id="${id}"><span>${USA.esc(C[id].n)}, ${C[id].s}</span><b>${USA.pct(p)}${lv ? ` · ${lv.name}` : ""}</b></li>`;
     }).join("");
     document.querySelectorAll("#top li").forEach(li => li.onclick = () => show(li.dataset.id, true));
-    const n = L.levels.map(lv => L.latest.counties.filter(([id, p]) => p >= lv.chance && C[id] && !C[id].unreliable).length);
+    const n = L.levels.map(lv => F.latest.counties.filter(([id, p]) => p >= lv.chance && C[id] && !C[id].unreliable).length);
     const flagged = Object.values(C).filter(c => c.unreliable).length;
     document.getElementById("count").innerHTML =
       `${n[0]} ${n[0] === 1 ? "county" : "counties"} at ${L.levels[0].name} or above, ${n[1]} at ${L.levels[1].name}. ` +
-      `Forecast for ${USA.windowText(L.latest, "America/Chicago")}${L.sample ? "" : `, made ${USA.ago(L.latest.generated_at)}`}. ` +
+      `Forecast for ${USA.windowText(F.latest, "America/Chicago")}${F.sample ? "" : `, made ${USA.ago(F.latest.generated_at)}`}. ` +
       `Not listed: ${flagged} counties whose outage record is unreliable (shown on their county page).`;
   }
   list();
   USA.search(document.getElementById("q"), C, id => show(id, true));
   const pre = new URLSearchParams(location.search).get("county");
   if (pre && C[pre]) show(pre, true);
+
+  // the time slider: the newest forecast and the ones saved before it
+  const frames = await USA.history(L);
+  if (frames.length > 1) {
+    const t = document.getElementById("t"), play = document.getElementById("play"), clock = document.getElementById("clock");
+    const made = d => USA.parseIso(d.decision_hour).toLocaleString("en-US", { timeZone: "America/Chicago",
+      weekday: "short", month: "short", day: "numeric", hour: "numeric", timeZoneName: "short" });
+    let timer = null;
+    const go = k => {
+      F = frames[k]; t.value = k;
+      clock.textContent = `${made(F.latest)}${F.past ? "" : " · newest"}`;
+      paint();
+      picked ? show(picked) : list();
+    };
+    const stop = () => { clearInterval(timer); timer = null; play.textContent = "▶ Play"; };
+    t.max = frames.length - 1;
+    t.oninput = () => { stop(); go(+t.value); };
+    play.onclick = () => {
+      if (timer) return stop();
+      if (+t.value === frames.length - 1) go(0);
+      play.textContent = "❚❚ Pause";
+      timer = setInterval(() => (+t.value >= frames.length - 1 ? stop() : go(+t.value + 1)), 900);
+    };
+    go(frames.length - 1);
+    document.getElementById("player").hidden = false;
+    const note = document.getElementById("past-note");
+    note.textContent = `Slide back through the last ${frames.length} saved forecasts, to ${made(frames[0].latest)}. ` +
+      "Hours the hourly job missed are skipped. Earlier forecasts show counties at 0.5% or more; the rest read as under 1%.";
+    note.hidden = false;
+  }
 
   if (rec) {
     const [el, hi] = rec.levels;

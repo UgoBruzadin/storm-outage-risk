@@ -562,6 +562,43 @@ def usa_data(meta, order):
     return out
 
 
+VALUE_FORECASTS = {"perfect": "Perfect foresight", "model": "Model + five HRRR runs, calibrated",
+                   "weather": "Model, weather so far", "official": "Warnings + outlook"}
+VALUE_SCENARIO = {"cut": 0.10, "customers_per_crew": 1000, "pool_share": "0.1"}     # the slide's headline scenario
+
+
+def value_story():
+    """The cost slide: net value of staging crews on each forecast, lower 48, 2025 (ml/value_states.py), with
+    95% storm-day ranges; the model against warnings + outlook day for day; the model across the four scenarios."""
+    path = RESULTS / "value_ranges_2025.csv"
+    if not path.exists():
+        return None
+    r = pd.read_csv(path, dtype={"pool_share": str})
+    r = r[(r.state == "lower 48") & (r.pool_share == VALUE_SCENARIO["pool_share"])]
+    head = r[(r.cut == VALUE_SCENARIO["cut"]) & (r.customers_per_crew == VALUE_SCENARIO["customers_per_crew"])]
+    pick = {k: head[head.forecast == f].iloc[0] for k, f in VALUE_FORECASTS.items()}
+    m = pick["model"]
+    states = pd.read_csv(RESULTS / "value_states_2025.csv", dtype={"pool_share": str})
+    s = states[(states.forecast == VALUE_FORECASTS["model"]) & (states.pool_share == VALUE_SCENARIO["pool_share"])
+               & (states.cut == VALUE_SCENARIO["cut"])
+               & (states.customers_per_crew == VALUE_SCENARIO["customers_per_crew"])]
+    staged = s[s.spells > 0]
+    model_all = r[r.forecast == VALUE_FORECASTS["model"]]
+    return {
+        "scenario": {"cut": VALUE_SCENARIO["cut"], "customers_per_crew": VALUE_SCENARIO["customers_per_crew"],
+                     "pool_share": float(VALUE_SCENARIO["pool_share"])},
+        "rows": [{"key": k, "net": round(float(p.net)), "lo": round(float(p.net_lo)), "hi": round(float(p.net_hi)),
+                  "avoided": round(float(p.customers_avoided)), "cost": round(float(p.staging_cost))}
+                 for k, p in pick.items()],
+        "vs_official": {"diff": round(float(m.vs_warnings)), "lo": round(float(m.vs_warnings_lo)),
+                        "hi": round(float(m.vs_warnings_hi)), "ahead": round(float(m.vs_warnings_ahead_share), 3)},
+        "scenarios": [{"cut": float(x.cut), "customers_per_crew": int(x.customers_per_crew), "net": round(float(x.net)),
+                       "lo": round(float(x.net_lo)), "hi": round(float(x.net_hi))}
+                      for x in model_all[model_all.cut.isin([0.10, 0.25])].itertuples()],
+        "states_staged": int(len(staged)), "states_negative": int((staged.net < 0).sum()),
+    }
+
+
 def story_data(gdf):
     """One JSON for the story page (site/index.html): county shapes (lon/lat, simplified), the March 2025 storm
     hour by hour, the heartbeat example, and the hourly results (ml/export_hourly.py)."""
@@ -655,7 +692,6 @@ def story_data(gdf):
     calib = pd.read_parquet(APP / "calibration.parquet")
     acc = pd.read_parquet(APP / "county_hourly.parquet").set_index("region_fips").reindex(order)
     canopy = gdf.set_index("region_fips").reindex(order)
-    dollars = hourly_dollars()
 
     data = {
         "counties": counties, "states": states,
@@ -679,6 +715,7 @@ def story_data(gdf):
         # paired storm-day permutation tests (ml/significance.py)
         "significance": {f"{r.challenger} vs {r.reference}": round(float(r.p_permutation), 3)
                          for r in pd.read_csv(RESULTS / "significance_2025.csv").itertuples()},
+        "value": value_story(),
         "alerts": {"base_rate": round(meta["event_rate"], 4), "share": meta["headline_share"],
                    "new_outages": meta["n_new_outages"], "decisions": meta["n_decisions"],
                    **{k: {"caught": round(at[m]["caught"], 3), "precision": round(at[m]["precision"], 3),
@@ -703,12 +740,6 @@ def story_data(gdf):
         "lines": lines_data(order),
         "holds": holds(meta),
         **usa_data(meta, order),
-        "value": {
-            "forecasts": [{"key": col, "label": label, "ours": col == "headline",
-                           "scenarios": [round(float(v) / 1e6, 1) for v in dollars[col]]}
-                          for col, label in HOURLY_VALUE],
-            "scenarios": [{"cut": float(r.restoration_cut), "cost": int(r.staging_cost)} for r in dollars.itertuples()],
-        },
     }
     out = STORY
     out.parent.mkdir(exist_ok=True)
@@ -718,7 +749,7 @@ def story_data(gdf):
 
 def ring_area(r):
     """Signed area of a lon/lat ring in degrees² (negative = clockwise)."""
-    return sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(r, r[1:])) / 2
+    return sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(r, r[1:], strict=False)) / 2
 
 
 def no_nan(x):

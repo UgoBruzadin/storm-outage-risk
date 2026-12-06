@@ -11,6 +11,7 @@ data/*
 data/app/predictions.parquet
 # ...and the live forecast's fixed inputs (live/static.py); its output goes to the live-data branch
 !live/static/*.parquet
+!live/static_usa/*.parquet
 live/out/
 
 # Environments, caches, tool output

@@ -60,11 +60,12 @@ ICE = {
 LARGE_MWH = 6.6           # ln(annual MWh) average for medium/large C&I, which interacts with duration
 
 
-def ice_cost(kind, minutes):
-    """Dollars per customer for one interruption of `minutes`."""
+def ice_cost(kind, minutes, mwh_log=LARGE_MWH):
+    """Dollars per customer for one interruption of `minutes` (2013 dollars, as the ICE models give them).
+    mwh_log: ln(annual MWh) of a medium/large C&I customer (the survey average unless given)."""
     d = np.minimum(np.asarray(minutes, float), 16 * 60)
     if kind == "large_ci":
-        m = LARGE_MWH
+        m = np.asarray(mwh_log, float)
         z = (-1.082 + 0.005 * d - 2.689e-6 * d**2 + 0.380 * .865 + 0.118 * m - 3.183e-4 * d * m
              + 1.481e-7 * d**2 * m + 0.203 * .233 + 0.024 * 6.93)
         g = (4.916 + 0.005 * d - 2.912e-6 * d**2 + 0.032 * .865 + 0.489 * m - 1.270e-4 * d * m

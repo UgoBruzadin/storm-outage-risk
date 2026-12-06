@@ -17,7 +17,8 @@ nav:
   home: "⚡ Storm Outage Risk"          # site name: open decision 1 in docs/site-usa-plan.md
   app: "← Live forecast"               # back to the USA app (site/usa/)
   portfolio: Portfolio
-  writeup: "Full write-up →"
+  code_on_github: GitHub
+  writeup: Full write-up
   to_dark: Switch to dark mode
   to_light: Switch to light mode
 
@@ -30,7 +31,7 @@ storm:
   menu: A 2025 storm                   # the name in the side dots' tooltip
   kicker: 16–17 May 2025 · the lower 48
   title: Which US counties could lose power in the next few hours?
-  # {counties}: county regions on the map
+  # {counties}: counties the model forecasts (those in the outage records)
   lead: >-
     Forecasts tell utilities *when* a storm will hit. Repair crews need to know *where*, early enough to get there.
     Every hour, this model gives each of {counties} counties its chance of a new outage (5% or more of its customers
@@ -59,13 +60,45 @@ storm:
   tip_worst: "worst in the 6 hours: {pct}"
   tip_unknown: unknown
 
+value:
+  menu: What it's worth
+  kicker: What it could be worth · the lower 48, 2025
+  # {net}: the model's net value in the headline scenario, millions of 2025 dollars
+  title: "Sending repair crews ahead of storms on this forecast could have been worth about ${net} million in 2025."
+  lead: >-
+    A utility can move repair crews toward a county before a storm hits, so the power comes back sooner. Crews on
+    standby cost money every time. I priced both sides state by state: crews from line workers' wages and local prices,
+    outages from what they cost homes and businesses (Berkeley Lab's outage-cost models), with each county's own mix
+    of homes and businesses. Every forecast stages crews by the same rule.
+  labels:
+    model: Model + last five HRRR forecasts
+    official: Warnings + outlook
+    weather: Model, weather observed so far
+    perfect: Perfect foresight (the ceiling)
+  # {official}: warnings + outlook's net value, $ millions; {diff}: the model minus that; {lo}, {hi}: the
+  # difference's 95% range; {ahead}: share of storm-day resamples in which the model is ahead
+  versus: >-
+    The official forecasts, used the same way, come to about ${official} million. The model is ${diff} million ahead,
+    but the range runs from {lo} to {hi}: it comes out ahead in {ahead} of resampled years. Most of the value sits in
+    a handful of large outages.
+  # {cut}: how much a waiting crew shortens an outage; {per_crew}: customers out per crew; {pool}: share of a state's
+  # line workers on standby at most; {smin}, {smax}: the model's value over the four scenarios; {neg} of {staged}:
+  # states where it lost money, of those where it staged crews
+  note: >-
+    Net value: outage costs avoided minus the cost of crews on standby, in 2025 dollars. Bars: a waiting crew shortens
+    the outage by {cut}, one crew per {per_crew} customers out, at most {pool} of a state's line workers on standby.
+    Whiskers: 95% range when 2025's storm days are resampled. With outages shortened 10% or 25% and one crew per 1,000
+    or 3,000 customers out, the model's value runs from {smin} to {smax}. It lost money in {neg} of the {staged}
+    states where it staged crews. Nobody has measured how much a waiting crew shortens an outage, so this is the least
+    certain number on the page. Sources: BLS wages, BEA prices, EIA-861 utilities, Census incomes, CPI-U.
+
 data:
   menu: The data
   kicker: The data
-  title: Five public sources, one table.
-  # {counties}: county regions
+  title: Five public data sources, joined into one table.
+  # {counties}: counties in the outage records; {regions}: county regions on the map
   lead: >-
-    Every county in the lower 48 ({counties}), every hour, 2020 to 2025: what the weather did, what forecasters
+    Every county in the lower 48 with outage records ({counties} of {regions}), every hour, 2020 to 2025: what the weather did, what forecasters
     predicted, what the place is like, and how many customers lost power.
   sources:                              # the five boxes: what, and where from
     - what: Outages, every 15 minutes
@@ -85,38 +118,37 @@ data:
 traps:
   menu: Three traps
   kicker: Pitfalls
-  title: Three (caught) misleading model pitfalls.
+  title: Three mistakes that made the model look better than it was.
   gaps:
-    title: No record doesn't mean no outage.
+    title: Missing outage records count as unknown.
     lead: >-
-      The federal tracker only logs counties that have customers out. When the tracker itself goes quiet, every county
-      looks fine. So the pipeline checks the whole country's pulse first: if the tracker was down, the county's outage
-      is **unknown**, not zero.
+      The federal tracker only logs counties that have customers out, so a county with no record looks fine. Sometimes
+      the whole tracker stops recording. The pipeline checks for that first and marks those hours **unknown** instead
+      of zero.
     chart_label: snapshots per 6 hours, whole country (24 = normal)
     chart_label_narrow: snapshots per 6 h, whole country
-    callout: "Tracker down: unknown, not zero"
+    callout: "Tracker down: marked unknown"
     # {n}: snapshots recorded; {when}: date and time
     callout_detail: "{n} of 24 snapshots, {when}"
   persist:
-    title: "Predicting outages already underway."
+    title: "Counting outages that had already started."
     # {times}: how much scoring every period inflates the score, e.g. "3.9"
     lead: >-
-      Most outages last for hours, so "it's out now, it'll still be out" scores very well. That's a real forecast, of
-      how long outages last, but it answers a different question from "which calm county goes dark next?", and mixing
-      the two inflates the score {times}×. Everything here is scored on **new** outages only.
+      Most outages last for hours, so predicting that a county already out will stay out scores very well. That tells
+      you how long outages last. It says nothing about which calm county loses power next, and counting both inflated
+      the score {times}×. Everything on this page is scored on **new** outages only.
     bar_all: Scoring every period
     bar_new: Scoring new outages only
     note: >-
       Score: PR-AUC, how well real outages are ranked ahead of false alarms. Random guessing scores the outage rate
       itself. Measured on the first, 6-hour version of the model, on the whole country.
   peek:
-    title: "My first model saw the storm coming, because it saw the storm."
+    title: "My first model used weather it couldn't have known yet."
     # {ceiling}: score knowing the window's weather; {none}: weather so far only; {ours}: with HRRR forecasts
     lead: >-
-      The first version summarized the weather *during* the hours it was predicting. That's not a leak in the code,
-      but nobody knows that weather in advance. Rebuilt so that every input is known at the decision, the model
-      scores {none} with the weather so far, against {ceiling} if it knew the window's weather. Real forecasts win
-      most of it back: {ours}.
+      The first version summarized the weather *during* the hours it was predicting, which nobody knows in advance.
+      Rebuilt so that every input is known at the decision, it scores {none} with the weather so far, against
+      {ceiling} if it knew the window's weather. Real forecasts recover most of the gap: {ours}.
     window: the 6 hours being predicted
     window_narrow: predicted
     decision: decision
@@ -132,8 +164,8 @@ traps:
 ladder:
   menu: The result
   kicker: The result · 2025, a year the model never trained on
-  # {ratio}: how many times better than warnings + outlook, e.g. "4.7"
-  title: "Two hours ahead, the model ranks new outages {ratio}× better than official warnings alone."
+  # {ratio}: the model's score as a multiple of warnings + outlook, e.g. "4.7"
+  title: "Two hours ahead, the model scores {ratio}× the official warnings at ranking new outages."
   baseline: warnings + outlook alone = 1×
   baseline_narrow: official = 1×
   # {lo}, {hi}: 95% range of the ratio; {score}: the PR-AUC
@@ -144,8 +176,8 @@ ladder:
   note: >-
     Score: PR-AUC on new outages of ≥ 5% of customers in the 6 hours starting 2 hours after each decision, every county
     and hour of 2025: {decisions} decisions, {outages} new outages. One outage falls inside up to six decisions'
-    windows, so {positive} decisions are followed by one, and random guessing scores about {random}. Bars: how many
-    times better than NWS warnings + SPC outlook alone; whiskers: the 95% range when 2025's storm days are resampled,
+    windows, so {positive} decisions are followed by one, and random guessing scores about {random}. Bars: each version's score as a
+    multiple of NWS warnings + SPC outlook alone; whiskers: the 95% range when 2025's storm days are resampled,
     every version scored on the same days. Knowing the weather in advance would score {ceiling}× (p = {p_ceiling}
     against the real forecasts).
   # {vs_prev}, {vs_lo}, {vs_hi}: the model chosen on the whole country against the previous model; {better}: share
@@ -153,8 +185,8 @@ ladder:
   # {reach}: the headline's score as a share of the ceiling's
   previous: >-
     The model was re-chosen on the whole country (next section). On 2025 it scores {vs_prev}× the previous model
-    ({vs_lo}–{vs_hi}×), higher in {better} of the resamples. With real forecasts it already gets {reach} of the way to
-    knowing the weather in advance.
+    ({vs_lo}–{vs_hi}×), higher in {better} of the resamples. With real forecasts it scores {reach} of what it would if it
+    knew the weather in advance.
   labels:                               # the bars, top to bottom
     No forecasts: Model, weather observed so far
     With HRRR forecasts (newest run): Model + latest HRRR forecast
@@ -164,12 +196,12 @@ ladder:
 choices:
   menu: Choosing the model
   kicker: Re-asked on the whole country
-  title: Most choices made on two states flipped on the whole country.
+  title: Most choices made on two states changed when tested on the whole country.
   # {county}, {weather}: the best gust rule's and a weather-only model's share of the model's 2024 score
   baselines: >-
-    First, is it just weather with thresholds? No. A table of each county's outage rate at each forecast gust reaches
-    {county} of the model's 2024 score; boosted trees on the weather alone, {weather}. The rest comes from what the
-    place is like, its outage history, and outages so far.
+    Weather thresholds alone don't get there. A table of each county's outage rate at each forecast gust reaches
+    {county} of the model's 2024 score, and boosted trees on the weather alone reach {weather}. The rest comes from
+    what the place is like, its outage history, and outages so far.
   # {share}: Missouri + Illinois's share of 2025's new outages; {size}: gain of the chosen size; {n}: input groups
   # kept; {inputs}: their gain together; {held_out}: their gain on counties held out of training
   lead: >-
@@ -213,7 +245,7 @@ alerts:
   menu: Alerts
   kicker: If a utility acted on it
   # {times}: outages caught by the model, as a multiple of those caught by the official forecasts
-  title: "Same number of alerts, {times}× the outages caught."
+  title: "With the same number of alerts, the model caught {times}× as many outages."
   # {share}: share of county-hours alerted; {model}, {official}: new outages caught; {outages}: all new outages
   lead: >-
     Give the model and the official forecasts the same budget: each alerts on its riskiest {share} of county-hours in
@@ -222,7 +254,7 @@ alerts:
   key_official: Warnings + outlook
   row_caught: New outages caught
   row_real: Alerts followed by an outage
-  callout: "Most alerts are still false alarms, and most outages get no alert. It says where to look first, not what will happen."
+  callout: "Most alerts are still false alarms, and most outages get no alert. The model ranks where to look first. It can't say what will happen."
   # {base}: how often any county-hour is followed by a new outage; {times}: the model's alerts as a multiple of that;
   # {spells}, {newest_spells}: separate alert spells; {newest_caught}: share caught using only the newest forecast
   note: >-
@@ -259,9 +291,9 @@ ranges:
   title: "When the model says {p}, an outage follows about {observed} of the time."
   # {low}, {high}: that prediction's range over the five forecasts; {top_p}, {top_observed}: the riskiest group
   lead: >-
-    A forecast is only useful if its numbers mean what they say. So I grouped 2025's predictions by what the model said,
-    and counted what actually happened. In the riskiest group: {top_p} predicted, {top_observed} happened. I also run
-    the model on each of the last five forecasts: for the {p} group, they ranged from {low} to {high}.
+    I grouped 2025's predictions by what the model said and counted what actually happened. In the riskiest group,
+    the model said {top_p} and {top_observed} happened. I also run the model on each of the last five forecasts: for
+    the {p} group, they ranged from {low} to {high}.
   key_said: What the model said
   key_happened: What actually happened
   # {p}: the group's average prediction
@@ -280,7 +312,7 @@ states:
   # {min}: new outages a state needs; {few}: the states with fewer, and their counts; {moil}, {others}: ratios
   lead: >-
     Each state is scored on its own county-hours, with each forecast alerting on that state's riskiest 0.75%.
-    Compare states by the ratio, not the raw score: the score depends on how common outages are in each state.
+    Compare states by the ratio. The raw score depends on how common outages are in each state.
     States with fewer than {min} new outages in 2025 are listed, not ranked: {few}. Missouri and Illinois, where this
     project started, are among the harder states: {moil}× together, against {others}× for the other 46.
   axis: "× warnings + outlook"
@@ -297,7 +329,7 @@ states:
 where:
   menu: Where it works
   kicker: County by county, 2025
-  title: Where it works, and where it can't tell yet.
+  title: Where the model caught outages in 2025.
   # {caught}: share of new outages caught overall; {min}: minimum new outages to judge a county;
   # {thin}, {counties}: counties the outage data barely covers, of all with outage data
   lead: >-
@@ -312,7 +344,7 @@ where:
 holds:
   menu: Does it hold up?
   kicker: Does it hold up?
-  title: Not one lucky year, or a few familiar counties.
+  title: It holds up in other years and in counties it never trained on.
   baseline: official = 1×
   tabs:                                 # the tabs, left to right
     years:
@@ -324,7 +356,7 @@ holds:
       key_without: Model, weather observed so far
       key_with: + last five HRRR forecasts
       note: >-
-        Times better than NWS warnings + SPC outlook at ranking new outages, 2 hours ahead. Forecasts are tested on 2024
+        Score as a multiple of NWS warnings + SPC outlook at ranking new outages, 2 hours ahead. Forecasts are tested on 2024
         and 2025 only. The outage-history inputs drift upward over the years, because the outage tracker covers more
         utilities each year.
     counties:
@@ -336,7 +368,7 @@ holds:
       seen: Counties it trained on
       unseen: Counties it never trained on
       note: >-
-        Times better than NWS warnings + SPC outlook at ranking new outages in 2025, 2 hours ahead, model without HRRR
+        Score as a multiple of NWS warnings + SPC outlook at ranking new outages in 2025, 2 hours ahead, model without HRRR
         forecasts in both.
     coverage:
       tab: Thin outage data
@@ -350,25 +382,24 @@ holds:
         without under 5%: "Without counties out in under 5% of hours"
         without under 8%: "Without counties out in under 8% of hours"
       note: >-
-        Times better than NWS warnings + SPC outlook, 2 hours ahead, scored on every county in 2025. Coverage: the share
+        Score as a multiple of NWS warnings + SPC outlook, 2 hours ahead, scored on every county in 2025. Coverage: the share
         of hours in which the tracker shows anyone out in the county.
 
 trees:
   menu: Trees
   kicker: The hunch that started it
-  title: Trees matter, but only along the roads, and only in some states.
+  title: Trees along roads help the forecast in some states.
   # {roads}, {held}: gain from roads + trees along them as model inputs, 2024, all counties and held-out counties;
   # {canopy_lo}, {canopy_hi}: lowest and highest change by state from adding county-wide canopy on top;
   # {positive} of {tested}: states where more tree-lined road goes with more outages than the weather predicts
   # (p < 0.05); {clear}: those still clear after correcting for testing every state
   lead: >-
-    I expected tree-heavy counties to fail more often in storms. Trees do matter, but through the roads, which power
+    I expected tree-heavy counties to fail more often in storms. What helps the forecast is the roads, which power
     lines follow: how much road each customer depends on, and how much of it runs under trees. Those two add {roads}
-    to the model ({held} on counties it never trained on). Once it knows them, county-wide canopy adds nothing: from
-    {canopy_lo} to {canopy_hi} by state, with no consistent direction. And it's regional. Counties with more
-    tree-lined road have more outages than the weather predicts in {positive} of {tested} states ({clear} clearly),
-    mostly in the Northeast, the Mid-Atlantic, the Southeast and California, but not in the Plains or the Mountain
-    West.
+    to the model ({held} on counties it never trained on). Once the model has them, county-wide canopy adds nothing:
+    from {canopy_lo} to {canopy_hi} by state, with no consistent direction. The road-and-tree link also varies by
+    state. Counties with more tree-lined road have more outages than the weather predicts in {positive} of {tested}
+    states ({clear} clearly), in none the other way round, and with no clean regional pattern.
   # {all}: correlation of the selected map with the storm hit rate, every county
   note: >-
     Hit rate covers 2020–2025. Correlations compare all counties, with a log scale for housing density, customers and
@@ -456,9 +487,9 @@ live:
   top: Highest chances in this forecast
   # {decided}: when the forecast on the map was made
   when: "Made {decided}"
-  # {n}: how many of the 12 hours before the newest forecast have one saved
-  saved: "Forecasts saved in the 12 hours before the newest: {n}."
-  calm: Every county under 1%. A calm stretch.
+  # {n}: forecasts on the slider (the newest and the saved ones before it); {first}: when the oldest was made
+  saved: "The slider plays the last {n} saved forecasts, back to {first}. Hours the job missed are skipped."
+  calm: Every county is under 1%.
   key:                                  # the map's color steps, lowest to highest
     - under 0.5%
     - 0.5–1%
@@ -483,9 +514,9 @@ live:
     a number.
   # {ratio}, {lo}, {hi}: the USA live model vs warnings + outlook on 2025; {keeps}: its share of the full model's score
   usa: >-
-    **There is no live forecast for the rest of the country yet.** A whole-country version without current outage
-    data, which a live job can't get, scored {ratio}× warnings + outlook on 2025 ({lo}–{hi}×), keeping {keeps} of the
-    full model's score. Its live feed isn't built.
+    **The whole country has had its own live forecast since 2 December 2026**, in the live forecast app. It uses
+    a version without current outage data, which a live job can't get. That version scored {ratio}× warnings + outlook
+    on 2025 ({lo}–{hi}×), keeping {keeps} of the full model's score.
   repo: Every forecast, hour by hour →
   # {name}: county; {p}: chance; {low}, {high}: lowest and highest of the forecast runs
   tip: "**{name}**{p} chance of a new outage (forecast runs: {low}–{high})"
@@ -494,7 +525,7 @@ live:
 end:
   menu: What's next
   kicker: What's next
-  title: From a test on the past to a test on the future.
+  title: Next, a test on storms that haven't happened yet.
   next:                                 # the three cards
     - title: The blind test
       text: >-
@@ -502,8 +533,9 @@ end:
         out, we'll see if the live model holds up.
     - title: A live feed for the country
       text: >-
-        The whole-country model forecasts every county each hour from the latest HRRR runs, under its own model tag,
-        while the two-state test stays frozen. The scorecard counts each of its alerts as it goes out.
+        Since 2 December 2026 the whole-country model (frozen at tag live-usa-v1) forecasts every county each hour
+        from the latest HRRR runs, while the two-state test stays frozen. The scorecard logs each of its alerts as it
+        goes out, to be graded when the outage records come out.
     - title: A map for anyone
       text: >-
         Search a county or ZIP code for its chance right now, what's raising it, and how the alerts did there in 2025,
@@ -514,6 +546,7 @@ end:
   code: Code on GitHub
   portfolio: See my other projects
   credits: >-
-    Ugo Bruzadin Nunes, PhD · Data: DOE / ORNL EAGLE-I, NOAA HRRR (AWS archive; Open-Meteo for the Missouri + Illinois blind test), NOAA Storm Events, NWS and SPC via
+    Ugo Bruzadin Nunes, PhD · Built with Claude Code (Anthropic), which wrote most of the code under my direction ·
+    Data: DOE / ORNL EAGLE-I, NOAA HRRR (AWS archive; Open-Meteo for the Missouri + Illinois blind test), NOAA Storm Events, NWS and SPC via
     the Iowa Environmental Mesonet, USFS / NLCD Tree Canopy, U.S. Census Bureau (ACS, TIGER roads), USDA NRCS SSURGO,
     FEMA National Flood Hazard Layer, EIA-861.
