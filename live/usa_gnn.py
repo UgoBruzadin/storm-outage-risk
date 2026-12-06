@@ -21,6 +21,7 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
+from xgboost import XGBClassifier
 
 from live import usa
 from live.predict import save
@@ -69,7 +70,11 @@ class Network:
         raw = np.full((len(self.regions), len(self.grid)), np.nan, np.float32)
         r = rows.region_fips.astype(str).map(self.index)
         ok = r.notna().to_numpy()
-        raw[r[ok].astype(int).to_numpy()] = rows.loc[ok, self.grid].to_numpy(np.float32)
+        absent = [c for c in self.grid if c not in rows]          # the live rows have no outage inputs at all
+        assert set(absent) <= self.blank, f"grid inputs missing from the live rows: {absent}"
+        have = [c for c in self.grid if c in rows]
+        raw[np.ix_(r[ok].astype(int).to_numpy(), [self.grid.index(c) for c in have])] = \
+            rows.loc[ok, have].to_numpy(np.float32)
         x = raw.astype(np.float16).astype(np.float32)
         for i, c in enumerate(self.grid):
             if c in self.log:
@@ -103,12 +108,32 @@ class Network:
         return out / len(self.sessions)
 
 
+def xgboost_runs(rows):
+    """live/usa.py's chance for each HRRR run, recomputed from its model and inputs as usa.run does (usa.py stays
+    identical to tag live-usa-v1, which doesn't return them)."""
+    meta = json.loads((usa.MODEL / "meta.json").read_text())
+    model = XGBClassifier()
+    model.load_model(usa.MODEL / "model.json")
+    features = meta["features"]
+    window = [c for c in features if c.startswith("win_")]
+    base = [c for c in features if c not in window]
+    probs = {}
+    for age in meta["run_ages"]:
+        cols = [f"{c}|{age}" for c in window]
+        if cols[0] not in rows or rows[cols[0]].isna().all():
+            continue
+        x = rows[base].copy()
+        x[window] = rows[cols].to_numpy()
+        probs[age] = model.predict_proba(x[features].astype("float32"))[:, 1]
+    return probs
+
+
 def run(hour, out, store_path, keep_inputs=False):
     net = Network()
     meta = net.meta
     started = datetime.now(UTC)
     xgb_pred, rows = usa.run(hour, out / "xgboost", store_path, keep_inputs)
-    xgb_probs = xgb_pred.attrs["probs"]
+    xgb_probs = xgboost_runs(rows)
     window = [c for c in meta["inputs"] if c.startswith("win_")]
     base = [c for c in meta["inputs"] if c not in window]
     values = net.grid_values(rows)
@@ -119,6 +144,8 @@ def run(hour, out, store_path, keep_inputs=False):
         p_net[age] = net.predict(x, values)
         p_avg[age] = (p_net[age] + p_x) / 2
     p = np.column_stack(list(p_avg.values()))
+    assert np.allclose(np.column_stack(list(xgb_probs.values())).mean(axis=1), xgb_pred.p_mean), \
+        "the recomputed XGBoost chances differ from live/usa.py's"
     level = meta["alert_level"]
     pred = pd.DataFrame({
         "decision_hour": hour, "region_fips": rows.region_fips,

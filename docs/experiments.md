@@ -971,7 +971,7 @@ Eleven quick analyses reusing the saved 2025 predictions, the forecast archive a
 |---|---|---|---|---|---|---|---|
 | Full | attention + XGBoost | 0.1389 | XGBoost | 0.1340 | +3.6% (+2.6 to +4.7%) | 3 of 3 | yes |
 | **1. Live** | **live attention + live XGBoost** | **0.1370** | **live XGBoost** | **0.1329** | **+3.1% (+2.0 to +4.2%)** | **3 of 3** | **yes** |
-| | live attention alone | 0.1302 | live XGBoost | 0.1329 | −2.1% (−4.1 to +0.2%) | 0 of 3 | no |
+| | live attention alone | 0.1302 | live XGBoost | 0.1329 | −2.0% (−4.1 to +0.2%) | 0 of 3 | no |
 | | live XGBoost | 0.1329 | XGBoost | 0.1340 | −0.9% (−2.0 to +0.3%) | 0 of 3 | |
 | | live attention | 0.1302 | attention | 0.1324 | −1.7% (−2.7 to −0.6%) | 0 of 3 | |
 | 2. Movement | live attention + movement | 0.1302 | live attention | 0.1302 | +0.0% (−0.8 to +0.8%) | 2 of 3 | no |
@@ -1010,6 +1010,26 @@ Eleven quick analyses reusing the saved 2025 predictions, the forecast archive a
 - **Built:** the final networks (2020–2025) are exported to `live/model_usa_gnn/` and run by `live/usa_gnn.py`;
   alert level 0.0962. `live/parity_usa_gnn.py`: the live chances match the training code's on 2,159 county-hours
   of 2025 (largest difference 4×10⁻⁷). Not yet deployed; the frozen live-usa-v1 blind test is unchanged.
+
+### E64. The 2026 blind test: replay, frozen baseline, and a feed drift (setup, no outage data seen)
+- **What:** the plan is `docs/paper/preregistration-2026.md`. The frozen models are replayed over every decision hour
+  of 2026 from public archives, before EAGLE-I releases 2026 (`live/replay.py` for live-usa-v1 and network + XGBoost,
+  `live/replay_v11.py` for live-v1.1; output in `<STORM_ROOT>/data/replay_2026/`). The warnings + outlook baseline is
+  frozen, fitted on 2020-2025 (`ml/freeze_official.py`, `live/model_official/`). The network model is tagged
+  `live-usa-gnn-v1`.
+- **Two bugs in live/usa_gnn.py, found by its first real hours** (the parity check fed it warehouse rows, which hide
+  both): the per-run XGBoost chances passed through `DataFrame.attrs` broke a pandas operation inside live/usa.py,
+  so usa.py is back to tag live-usa-v1's exact code and usa_gnn.py recomputes them (and checks they equal usa.py's
+  mean); and the live rows have no outage columns at all, which the network's blanked grid channels now allow.
+- **Open-Meteo's past weather has changed since training.** live-v1.1 (Missouri + Illinois) reads its past hours
+  from Open-Meteo. On 6 Dec 2026, Open-Meteo's historical API returns values for 2025 hours, at the same coordinates,
+  that differ from what it served when the warehouse was built: gusts almost never equal, temperatures up to 1.2 °C
+  apart, now rounded to 0.1. Its live API agrees with today's historical API (temp_min equal at every county on
+  20 Nov 2026 18Z), not with the warehouse. The HRRR archive on AWS still reproduces the warehouse to 10⁻⁶ (the
+  lower-48 parity). So the live MO + IL job has run on drifted inputs since it started: replayed with archive
+  weather, its 20 Nov 2026 chances differ from the live ones by up to 5.6×10⁻⁴ on chances near 0.01. The lower-48
+  jobs read only the archive and are unaffected. The live MO + IL job is left as frozen; the preregistration scores
+  both versions and labels the live one.
 
 ---
 

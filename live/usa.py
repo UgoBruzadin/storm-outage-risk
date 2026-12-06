@@ -263,7 +263,6 @@ def run(hour, out, store_path, keep_inputs=False):
     pred["model_trained"], pred["generated_at"] = meta["trained"], started.strftime("%Y-%m-%dT%H:%M:%SZ")
 
     save(pred, out / "predictions" / f"{hour:%Y/%m/%d/%H}.parquet")
-    pred.attrs["probs"] = probs       # each run's chances, for live/usa_gnn.py (after saving: parquet writes attrs)
     if keep_inputs:
         cols = [c for c in rows.columns if "|" in c]
         path = out / "inputs" / f"{hour:%Y/%m/%d/%H}.csv.gz"
