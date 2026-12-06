@@ -932,6 +932,24 @@ Eleven quick analyses reusing the saved 2025 predictions, the forecast archive a
 - **Seen before the plan:** an 8-step smoke run (memory and speed) and the pretrained score on seed 0's 2023
   validation draw (0.1030), each run's step 0.
 
+### E62. Result (2024)
+- **2023 validation (best step against step 0, per seed):** 0% synthetic +2.5%, +1.0%, +5.0%; 25% +3.7%,
+  +0.7%, +2.3%; 50% +1.1%, +1.1%, +0.3%. Gains are a fifth of TabICL's in E60 (10–23%), and the best step
+  came early (250–2,250 of up to 3,250 steps).
+- **2024, every decision** (`ml/results/tabfm_2024_e62.csv`, against E57b attention + XGBoost in
+  `tabfm_2024_e62_vs_gnn.csv`; XGBoost 0.1171):
+
+| Arm | 2024 PR-AUC | Seeds 0 / 1 / 2 | vs XGBoost | Seeds better |
+|---|---|---|---|---|
+| Kumo as shipped (E58) | 0.0987 | 0.0981 / 0.0941 / 0.0894 | −15.7% | 0 of 3 |
+| Fine-tuned, 0% synthetic | 0.1005 | 0.0994 / 0.0943 / 0.0915 | −14.2% | 0 of 3 |
+| Fine-tuned, 25% synthetic | 0.0998 | 0.0991 / 0.0933 / 0.0903 | −14.8% | 0 of 3 |
+| Fine-tuned, 50% synthetic | 0.0987 | 0.0983 / 0.0946 / 0.0895 | −15.7% | 0 of 3 |
+
+- **Meaning:** fine-tuning moves Kumo by at most +1.8% over the shipped model on 2024, and no arm comes near
+  XGBoost; none is kept, so 2025 is not scored. Same answer as E60 for TabICL: on these tables, a foundation
+  model fine-tuned on real outage tables (with or without synthetic ones) does not close a 14–16% gap to trees.
+
 ---
 
 ## Open experiments
