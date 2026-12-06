@@ -936,6 +936,62 @@ Eleven quick analyses reusing the saved 2025 predictions, the forecast archive a
   them gains more. With XGBoost the tuned arm is +3.2% over XGBoost against E57b's +3.5%. E57b's settings stay;
   2025 is not scored. Tuning (including 2–3 rounds of messages) found nothing that E57b's first settings miss.
 
+### E63. The graph network without outage data, with storm movement, and three-model averages (plan, fixed before any result)
+- **Questions:** (1) E57b's gain over XGBoost comes from averaging the two (+3.5% on 2024, +1.7% on 2025). Does it
+  survive without outage data, as a live forecast must run (E55's live recipe drops the share out now and over the
+  past 24 hours, own and neighbours')? (2) Does the network gain from where a storm has been: its neighbours'
+  weather 3 and 6 hours earlier? (3) Does averaging attention, max-pool and XGBoost beat attention + XGBoost?
+- **Years:** 2024 and 2025 have been used to choose; everything here is trained on 2020–2022 and scored on 2023's
+  sampled, weighted rows with the weather that actually happened (as E61). Nothing goes to 2024 or 2025 from
+  here; anything that passes is a candidate for the 2026 blind test.
+- **Network arms** (`ml/gnn_live.py net`, on Keck; E57b's settings, 6 epochs fixed, seeds 0–2; one arm per GPU):
+  attention, all inputs (the reference); attention live; attention live + storm movement; max-pool live; max-pool,
+  all inputs. *Live*: the two outage inputs leave the county's own inputs, and the two outage channels of the
+  neighbour grid are blanked (every value missing: a constant, so no information). *Storm movement*: each link
+  also carries the neighbour's 14 grid inputs 3 and 6 hours before the decision hour (clamped at the grid's
+  first hour); with live, their outage channels are blanked too.
+- **XGBoost** (`ml/gnn_live.py xgb`, local): E55's recipe (depth 8, minimum child weight 100, 1,600 trees, E55's
+  inputs) and its live version (without the 4 outage inputs), trained on 2020–2022, seeds 0–2, scored on the same
+  2023 rows (joined on county and hour).
+- **Comparisons** (`ml/gnn_live.py judge`): each arm's seed-mean chance and its average with XGBoost of the same
+  kind (live with live, full with full), and the three-model averages (attention, max-pool, XGBoost; full and
+  live). Weighted PR-AUC on 2023. The rule as E55: kept if the 95% storm-day range of the gain is above zero and
+  at least 2 of 3 seeds are better. The tests:
+  1. live attention + live XGBoost against live XGBoost (does the gain survive?), and how much of full
+     attention + XGBoost's gain over full XGBoost it keeps;
+  2. live attention + movement against live attention, alone and each averaged with live XGBoost;
+  3. live attention + max-pool + XGBoost against live attention + XGBoost (and the same with full inputs).
+- **Seen before the plan:** nothing from these arms; E61's 2023 scores of E57b's settings (0.1291, seeds 1–3).
+
+### E63. Result (2023)
+- **Rows:** all 2,704,539 sampled 2023 rows matched between the networks and XGBoost (county, hour).
+  `ml/results/gnn_live_2023.csv`; predictions under `<STORM_ROOT>/data/cache/gnn/live/`.
+
+| Test | Arm | PR-AUC | Reference | PR-AUC | Gain (95% storm-day range) | Seeds better | Kept |
+|---|---|---|---|---|---|---|---|
+| Full | attention + XGBoost | 0.1389 | XGBoost | 0.1340 | +3.6% (+2.6 to +4.7%) | 3 of 3 | yes |
+| **1. Live** | **live attention + live XGBoost** | **0.1370** | **live XGBoost** | **0.1329** | **+3.1% (+2.0 to +4.2%)** | **3 of 3** | **yes** |
+| | live attention alone | 0.1302 | live XGBoost | 0.1329 | −2.1% (−4.1 to +0.2%) | 0 of 3 | no |
+| | live XGBoost | 0.1329 | XGBoost | 0.1340 | −0.9% (−2.0 to +0.3%) | 0 of 3 | |
+| | live attention | 0.1302 | attention | 0.1324 | −1.7% (−2.7 to −0.6%) | 0 of 3 | |
+| 2. Movement | live attention + movement | 0.1302 | live attention | 0.1302 | +0.0% (−0.8 to +0.8%) | 2 of 3 | no |
+| | … + live XGBoost | 0.1371 | live attention + live XGBoost | 0.1370 | +0.1% (−0.4 to +0.5%) | 2 of 3 | no |
+| | live max-pool + live XGBoost | 0.1373 | live XGBoost | 0.1329 | +3.3% (+2.4 to +4.2%) | 3 of 3 | yes |
+| 3. Three models | live attention + max-pool + XGBoost | 0.1365 | live attention + live XGBoost | 0.1370 | −0.3% (−0.8 to +0.0%) | 0 of 3 | no |
+| | attention + max-pool + XGBoost | 0.1383 | attention + XGBoost | 0.1389 | −0.5% (−0.9 to −0.1%) | 0 of 3 | no |
+
+- **Meaning:**
+  - **The gain survives without outage data.** Live attention + live XGBoost beats live XGBoost by 3.1%, every
+    seed, keeping about 85% of the full version's 3.6%. The network loses more from dropping outages (−1.7%)
+    than XGBoost does (−0.9%), but the average still gains. The averaged live model is a real candidate for the
+    2026 blind test, alongside E55's live XGBoost.
+  - **Storm movement adds nothing:** neighbours' weather 3 and 6 hours earlier leaves the score unchanged.
+  - **A third model doesn't help:** averaging max-pool in lowers the score slightly; attention and max-pool
+    carry the same information. Live max-pool + XGBoost (+3.3%) is as good as live attention + XGBoost (+3.1%);
+    there's no reason to prefer either on this evidence.
+  - These are 2023 scores on sampled rows with actual weather; the network's gain on 2024 and 2025 (forecast
+    weather, every decision) was about the same size in full form (+3.5%, +1.7%).
+
 ---
 
 ## Open experiments

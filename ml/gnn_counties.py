@@ -205,12 +205,17 @@ class DeviceGrid:
     """The scaled grid for hours [h0, h1) on the GPU (float16), with the graph's links and edge inputs, so a batch's
     neighbours are gathered there instead of on the CPU."""
 
-    def __init__(self, grid, scale, graph, h0, h1, chunk=2000):
-        self.h0 = h0
+    def __init__(self, grid, scale, graph, h0, h1, chunk=2000, blank=(), lags=()):
+        """blank: GRID inputs set missing everywhere (E63's live arms: no outage data). lags: hours before the
+        decision hour whose inputs each link also carries (E63's storm movement), clamped at h0."""
+        self.h0, self.lags = h0, tuple(lags)
         parts = []
         for i in range(h0, h1, chunk):
             parts.append(torch.from_numpy(scale.values(grid[i:min(i + chunk, h1)])).to(DEVICE, torch.float16))
         self.values = torch.cat(parts)                                     # [hours, counties, F], NaN = missing
+        for c in blank:
+            self.values[..., GRID.index(c)] = float("nan")
+        self.d_nb = 2 * len(GRID) * (1 + len(self.lags)) + 5
         self.nbr = torch.from_numpy(graph.nbr).to(DEVICE)
         self.edge = torch.from_numpy(graph.edge).to(DEVICE)
         print(f"grid on {DEVICE}: hours {h0:,}-{h1:,}, {self.values.numel() * 2 / 1e9:.1f} GB", flush=True)
@@ -219,7 +224,8 @@ class DeviceGrid:
         """regions, hours: int64 tensors [n] -> neighbour inputs [n, K, 2F + 5] (float32), mask [n, K]."""
         nbr = self.nbr[regions]
         mask = nbr >= 0
-        x = self.values[(hours - self.h0)[:, None], nbr.clamp(min=0)].float()
+        at = [(hours - self.h0 - lag).clamp(min=0) for lag in (0, *self.lags)]
+        x = torch.cat([self.values[h[:, None], nbr.clamp(min=0)] for h in at], dim=-1).float()
         miss = torch.isnan(x)
         x = torch.cat([torch.nan_to_num(x, nan=0.0), miss.float()], dim=-1) * mask.unsqueeze(-1)
         return torch.cat([x, self.edge[regions]], dim=-1), mask
@@ -415,7 +421,7 @@ def train(kind, rows, sizes, base, grid, scale, graph, seed, epochs, val=None, f
     hp = DEFAULTS | (hp or {})
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
-    d_nb = 2 * len(GRID) + 5
+    d_nb = getattr(grid, "d_nb", 2 * len(GRID) + 5)
     net = GraphNet(kind, d_nb=d_nb, hp=hp, **sizes).to(DEVICE)
     with torch.no_grad():
         net.head.bias.fill_(float(np.log(base / (1 - base))))
@@ -513,12 +519,14 @@ def judge(pred, arms, seeds, year, references):
 
 # ---------- stages ----------
 
-def device_grid(raw, scale, graph, first, last):
+def device_grid(raw, scale, graph, first, last, blank=(), lags=()):
     """The grid for years first..last on the GPU (the numpy memmap on a CPU)."""
     if DEVICE != "cuda":
+        if blank or lags:
+            raise RuntimeError("blanked inputs and lags need the grid on a GPU")
         return raw
     return DeviceGrid(raw, scale, graph, hour_index(pd.Timestamp(f"{first}-01-01")),
-                      min(len(raw), hour_index(pd.Timestamp(f"{last + 1}-01-01"))))
+                      min(len(raw), hour_index(pd.Timestamp(f"{last + 1}-01-01"))), blank=blank, lags=lags)
 
 
 def bundle_rows(years):
@@ -527,13 +535,15 @@ def bundle_rows(years):
     return df[pd.to_datetime(df.block_start).dt.year.isin(years)].reset_index(drop=True)
 
 
-def setup(years, extra=1):
-    """extra: years after the training years kept on the GPU too (select: 2024 for validation and scoring)."""
+def setup(years, extra=1, drop=(), lags=()):
+    """extra: years after the training years kept on the GPU too (select: 2024 for validation and scoring).
+    drop: inputs left out, own and (if in GRID) blanked in the neighbour grid; lags: see DeviceGrid (E63)."""
     graph = Graph()
     raw = build_grid(graph)
     scale = GridScale().fit(raw, years)
-    grid = device_grid(raw, scale, graph, years[0], years[-1] + extra)
-    cols = own_features()
+    grid = device_grid(raw, scale, graph, years[0], years[-1] + extra, blank=[c for c in drop if c in GRID],
+                       lags=lags)
+    cols = [c for c in own_features() if c not in drop]
     t0 = time.time()
     train_df = bundle_rows(years) if BUNDLE is not None else ft.train_rows(years)
     print(f"training rows {years[0]}-{years[-1]}: {len(train_df):,}, {int(train_df.y.sum()):,} positives "
