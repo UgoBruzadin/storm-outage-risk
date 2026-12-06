@@ -1,0 +1,19 @@
+setting,params,seed,epoch,pr_auc
+E57b,"{""lr"": 0.001, ""weight_decay"": 0.0001, ""dropout"": 0.2, ""county_drop"": 0.1, ""batch"": 8192, ""width"": ""512-256-128"", ""d"": 64, ""heads"": 4, ""rounds"": 1, ""epochs"": 6}",1,1,0.12159575446600282
+E57b,"{""lr"": 0.001, ""weight_decay"": 0.0001, ""dropout"": 0.2, ""county_drop"": 0.1, ""batch"": 8192, ""width"": ""512-256-128"", ""d"": 64, ""heads"": 4, ""rounds"": 1, ""epochs"": 6}",1,2,0.12532819898822328
+E57b,"{""lr"": 0.001, ""weight_decay"": 0.0001, ""dropout"": 0.2, ""county_drop"": 0.1, ""batch"": 8192, ""width"": ""512-256-128"", ""d"": 64, ""heads"": 4, ""rounds"": 1, ""epochs"": 6}",1,3,0.12736381700341573
+E57b,"{""lr"": 0.001, ""weight_decay"": 0.0001, ""dropout"": 0.2, ""county_drop"": 0.1, ""batch"": 8192, ""width"": ""512-256-128"", ""d"": 64, ""heads"": 4, ""rounds"": 1, ""epochs"": 6}",1,4,0.12984515297067636
+E57b,"{""lr"": 0.001, ""weight_decay"": 0.0001, ""dropout"": 0.2, ""county_drop"": 0.1, ""batch"": 8192, ""width"": ""512-256-128"", ""d"": 64, ""heads"": 4, ""rounds"": 1, ""epochs"": 6}",1,5,0.1287587379627462
+E57b,"{""lr"": 0.001, ""weight_decay"": 0.0001, ""dropout"": 0.2, ""county_drop"": 0.1, ""batch"": 8192, ""width"": ""512-256-128"", ""d"": 64, ""heads"": 4, ""rounds"": 1, ""epochs"": 6}",1,6,0.12939655036849093
+E57b,"{""lr"": 0.001, ""weight_decay"": 0.0001, ""dropout"": 0.2, ""county_drop"": 0.1, ""batch"": 8192, ""width"": ""512-256-128"", ""d"": 64, ""heads"": 4, ""rounds"": 1, ""epochs"": 6}",2,1,0.11973566994342053
+E57b,"{""lr"": 0.001, ""weight_decay"": 0.0001, ""dropout"": 0.2, ""county_drop"": 0.1, ""batch"": 8192, ""width"": ""512-256-128"", ""d"": 64, ""heads"": 4, ""rounds"": 1, ""epochs"": 6}",2,2,0.12124022847011152
+E57b,"{""lr"": 0.001, ""weight_decay"": 0.0001, ""dropout"": 0.2, ""county_drop"": 0.1, ""batch"": 8192, ""width"": ""512-256-128"", ""d"": 64, ""heads"": 4, ""rounds"": 1, ""epochs"": 6}",2,3,0.1266444556525103
+E57b,"{""lr"": 0.001, ""weight_decay"": 0.0001, ""dropout"": 0.2, ""county_drop"": 0.1, ""batch"": 8192, ""width"": ""512-256-128"", ""d"": 64, ""heads"": 4, ""rounds"": 1, ""epochs"": 6}",2,4,0.1253411627457899
+E57b,"{""lr"": 0.001, ""weight_decay"": 0.0001, ""dropout"": 0.2, ""county_drop"": 0.1, ""batch"": 8192, ""width"": ""512-256-128"", ""d"": 64, ""heads"": 4, ""rounds"": 1, ""epochs"": 6}",2,5,0.12689255049189915
+E57b,"{""lr"": 0.001, ""weight_decay"": 0.0001, ""dropout"": 0.2, ""county_drop"": 0.1, ""batch"": 8192, ""width"": ""512-256-128"", ""d"": 64, ""heads"": 4, ""rounds"": 1, ""epochs"": 6}",2,6,0.1279083799986974
+E57b,"{""lr"": 0.001, ""weight_decay"": 0.0001, ""dropout"": 0.2, ""county_drop"": 0.1, ""batch"": 8192, ""width"": ""512-256-128"", ""d"": 64, ""heads"": 4, ""rounds"": 1, ""epochs"": 6}",3,1,0.12029160526222986
+E57b,"{""lr"": 0.001, ""weight_decay"": 0.0001, ""dropout"": 0.2, ""county_drop"": 0.1, ""batch"": 8192, ""width"": ""512-256-128"", ""d"": 64, ""heads"": 4, ""rounds"": 1, ""epochs"": 6}",3,2,0.12529309640449054
+E57b,"{""lr"": 0.001, ""weight_decay"": 0.0001, ""dropout"": 0.2, ""county_drop"": 0.1, ""batch"": 8192, ""width"": ""512-256-128"", ""d"": 64, ""heads"": 4, ""rounds"": 1, ""epochs"": 6}",3,3,0.12741424975411253
+E57b,"{""lr"": 0.001, ""weight_decay"": 0.0001, ""dropout"": 0.2, ""county_drop"": 0.1, ""batch"": 8192, ""width"": ""512-256-128"", ""d"": 64, ""heads"": 4, ""rounds"": 1, ""epochs"": 6}",3,4,0.13056044588244675
+E57b,"{""lr"": 0.001, ""weight_decay"": 0.0001, ""dropout"": 0.2, ""county_drop"": 0.1, ""batch"": 8192, ""width"": ""512-256-128"", ""d"": 64, ""heads"": 4, ""rounds"": 1, ""epochs"": 6}",3,5,0.12995204308673608
+E57b,"{""lr"": 0.001, ""weight_decay"": 0.0001, ""dropout"": 0.2, ""county_drop"": 0.1, ""batch"": 8192, ""width"": ""512-256-128"", ""d"": 64, ""heads"": 4, ""rounds"": 1, ""epochs"": 6}",3,6,0.12990678547717227

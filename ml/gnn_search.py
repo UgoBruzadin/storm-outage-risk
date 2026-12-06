@@ -7,11 +7,14 @@ the 2024 check). The arm is attention, E57b's best.
 
   search   Optuna trials into one shared study, one seed each; several workers at once (one Slurm task each).
            TPE picks the settings; E57b's own settings are the first trial, so the search starts from them. A
-           trial stops early when its score at an epoch (from the 2nd) is below the median of earlier trials at
+           trial stops early when its score at an epoch (from the 3rd) is below the median of earlier trials at
            that epoch, when it runs out of GPU memory, or when its epochs would take more than MAX_HOURS
   confirm  one setting (--pick 0 = E57b's, 1..TOP = the best trials by score) with 3 new seeds, scored every epoch
            on 2023; the epoch count is then chosen from the seeds' mean, as in E57b
   summary  the confirmed settings side by side: ml/results/gnn_search_confirm_summary.csv
+  refit    the summary's best setting (not E57b's) trained on 2020-2023 with seeds 0-2 for its chosen epochs (Keck)
+  check2024  those three networks on every 2024 decision against E57b's attention arm, alone and averaged with
+           XGBoost, by E55's rule: ml/results/gnn_search_2024.csv (local: needs the warehouse and HRRR)
 
 Usage (STORM_GNN_BUNDLE=<ml/gnn_bundle.py folder> on Keck; STORM_ROOT=<main checkout> locally):
   pixi run -e nn python -m ml.gnn_search search --trials 10 [--total 40] [--quick]
@@ -28,6 +31,7 @@ import time
 import numpy as np
 import optuna
 import pandas as pd
+import pyarrow.parquet as pq
 import torch
 from optuna.storages import JournalStorage
 from optuna.storages.journal import JournalFileBackend, JournalFileOpenLock
@@ -41,7 +45,7 @@ TOTAL, TOP, MAX_HOURS = 40, 5, 4.0
 CONFIRM_SEEDS = [1, 2, 3]                                    # not seed 0, which every trial used
 WIDTHS = {"256-128-64": (256, 128, 64), "512-256-128": (512, 256, 128), "1024-512-256": (1024, 512, 256)}
 FOLDER = g.OUT / "search"
-STUDY = "e61-attention"
+STUDY = "e61-attention-v2"                 # v1 stopped trials after epoch 1 (n_warmup_steps=1)
 
 
 def space(trial):
@@ -114,7 +118,7 @@ def search(trials, total, quick):
     name = f"{STUDY}-quick" if quick else STUDY                  # quick runs never enter the real study
     study = optuna.create_study(study_name=name, storage=storage(name), direction="maximize", load_if_exists=True,
                                 sampler=optuna.samplers.TPESampler(seed=int(time.time()) % 2**31),
-                                pruner=optuna.pruners.MedianPruner(n_startup_trials=8, n_warmup_steps=1))
+                                pruner=optuna.pruners.MedianPruner(n_startup_trials=8, n_warmup_steps=3))
     if not study.trials:
         study.enqueue_trial(E57B)
 
@@ -184,9 +188,69 @@ def summary():
     print(out.drop(columns="params").round(4).to_string(index=False), flush=True)
 
 
+def winner():
+    """The confirm summary's best setting other than E57b's: (name, train() settings with its chosen epochs)."""
+    s = pd.read_csv(g.RESULTS / "gnn_search_confirm_summary.csv")
+    top = s[s.setting != "E57b"].iloc[0]
+    hp = as_hp(json.loads(top.params))
+    hp["epochs"] = int(top.epochs)                 # the cosine schedule's length is the chosen epoch count
+    return top.setting, hp
+
+
+def refit():
+    """The winner trained on 2020-2023 with E57b's seeds (0-2), as E57b's attention arm was for 2024 (Keck)."""
+    name, hp = winner()
+    years = [2020, 2021, 2022, 2023]
+    graph, grid, scale, cols, prep, rows, base = g.setup(years, extra=0)
+    folder = FOLDER / "refit"
+    folder.mkdir(parents=True, exist_ok=True)
+    for s in g.SEEDS:
+        t0 = time.time()
+        net, _ = g.train(KIND, rows, prep.sizes, base, grid, scale, graph, s, hp["epochs"], hp=hp)
+        torch.save(net.state_dict(), folder / f"tuned_seed{s}.pt")
+        print(f"{name} seed {s}: {hp['epochs']} epochs ({time.time() - t0:.0f}s)", flush=True)
+    (folder / "tuned.json").write_text(json.dumps({"setting": name, "hp": hp}))
+
+
+def check2024():
+    """The refitted winner on every 2024 decision (window weather averaged over the HRRR versions, as E57b),
+    judged by E55's rule against E57b's attention arm, E57a's network and E55's XGBoost (E57b's cached chances
+    for the same decisions), alone and averaged with XGBoost. Local: needs the warehouse."""
+    folder = FOLDER / "refit"
+    info = json.loads((folder / "tuned.json").read_text())
+    hp = info["hp"]
+    hp["width"] = tuple(hp["width"])
+    graph, grid, scale, cols, prep, rows, base = g.setup([2020, 2021, 2022, 2023], extra=1)
+    del rows
+    nets = {}
+    for s in g.SEEDS:
+        net = g.GraphNet(KIND, d_nb=2 * len(g.GRID) + 5, hp=hp, **prep.sizes).to(g.DEVICE)
+        net.load_state_dict(torch.load(folder / f"tuned_seed{s}.pt", map_location=g.DEVICE))
+        nets[("tuned attention", s)] = net
+    pred = g.score_year(2024, cols, prep, nets, grid, scale, graph)
+    path = g.OUT / "pred_2024.parquet"                                  # E57b's select stage (3.6 GB)
+    keep = ["region_fips", "block_start"] + [c for c in pq.read_schema(path).names
+                                             if c.startswith((KIND + "|", g.HANDMADE, g.XGB))]
+    old = pd.read_parquet(path, columns=keep)
+    n = len(pred)
+    pred = pred.merge(old, on=["region_fips", "block_start"], how="inner", validate="1:1")
+    print(f"2024: {len(pred):,} of {n:,} decisions also scored by E57b", flush=True)
+    seeds = list(g.SEEDS)
+    for a in ("tuned attention", KIND):
+        for s in seeds:
+            pred[f"{a} + XGBoost|seed{s}"] = (pred[f"{a}|seed{s}"] + pred[f"{g.XGB}|seed{s}"]) / 2
+    pred.to_parquet(FOLDER / "pred_2024_tuned.parquet", index=False)
+    out = pd.concat([
+        g.judge(pred, ["tuned attention"], seeds, 2024, [KIND, g.HANDMADE, g.XGB]),
+        g.judge(pred, ["tuned attention + XGBoost"], seeds, 2024, [KIND + " + XGBoost", g.XGB])],
+        ignore_index=True)
+    out.insert(1, "setting", info["setting"])
+    out.to_csv(g.RESULTS / "gnn_search_2024.csv", index=False)
+
+
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("stage", choices=["search", "confirm", "summary"])
+    p.add_argument("stage", choices=["search", "confirm", "summary", "refit", "check2024"])
     p.add_argument("--trials", type=int, default=10, help="search: trials this worker runs at most")
     p.add_argument("--total", type=int, default=TOTAL, help="search: stop once the study has this many")
     p.add_argument("--quick", action="store_true", help="search: 2%% of the rows, to check settings run")
@@ -197,8 +261,12 @@ def main():
         search(a.trials, a.total, a.quick)
     elif a.stage == "confirm":
         confirm(a.pick)
-    else:
+    elif a.stage == "summary":
         summary()
+    elif a.stage == "refit":
+        refit()
+    else:
+        check2024()
 
 
 if __name__ == "__main__":

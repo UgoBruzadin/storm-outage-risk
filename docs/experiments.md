@@ -879,7 +879,7 @@ Eleven quick analyses reusing the saved 2025 predictions, the forecast archive a
   weight decay 1e-6–1e-2 (log), dropout 0–0.4, unknown-county share 0–0.3, batch 2,048–16,384, widths
   256-128-64 / 512-256-128 / 1024-512-256, summary 32 / 64 / 128 numbers, 2 / 4 / 8 heads, 1–3 rounds, 8 or 16
   links (2 rounds), 4 / 6 / 8 epochs (the cosine schedule's length). A trial's score is its best epoch. Stopped
-  early: below the median of earlier trials at the same epoch (from epoch 2, after 8 trials), out of GPU memory,
+  early: below the median of earlier trials at the same epoch (from epoch 3, after 8 trials; see the change below), out of GPU memory,
   or longer than 4 hours.
 - **Confirm:** E57b's settings and the 5 best trials, each with 3 new seeds (1–3), scored every epoch on 2023;
   epochs chosen by the seeds' mean. One seed's score moves by about 0.001–0.0035 on E57b's 2024 sample, so a
@@ -890,6 +890,51 @@ Eleven quick analyses reusing the saved 2025 predictions, the forecast archive a
   test of a tuned network is the 2026 blind test.
 - **Seen before the plan:** only that every setting runs (one epoch on 2% of rows, scores not comparable), and
   that E57b's settings run through the search on 2% of rows.
+- **Change after the first run (v1, 2026-12-05):** Optuna's `n_warmup_steps=1` let trials stop after epoch 1,
+  not epoch 2 as planned. 29 of 34 stopped trials were cut there, on scores that don't predict the end: E57b's
+  settings had the lowest epoch-1 score of the 9 completed trials (0.1196) and finished 3rd. Only 9 trials
+  completed (`ml/results/gnn_search_trials_v1.csv`; best 0.1298, E57b's 0.1291). Rerun as a new study, 40
+  trials, stopping allowed from epoch 3; nothing else changed. v1's scores were seen before the rerun.
+
+### E61. Result (2023)
+- **Search (v2):** 43 trials, 13 completed, 30 stopped by the median rule (`ml/results/gnn_search_trials.csv`).
+  The 5 best are one family: one round, widths 1024-512-256, 128-number summaries, dropout 0.32–0.39, batch
+  16,384, 8 epochs, learning rate 5e-4–9e-4. They scored 0.1303–0.1307 on seed 0, against 0.1291 for E57b's
+  settings. Two and three rounds did not help: the best multi-round trial scored 0.1291.
+- **Confirm, 3 new seeds** (`gnn_search_confirm_summary.csv`, `gnn_search_confirm_pick*.csv`):
+
+| Setting | Epochs | Seed mean | Seeds | vs E57b |
+|---|---|---|---|---|
+| Trial 24 | 8 | 0.1296 | 0.1294, 0.1297, 0.1298 | +0.4% |
+| Trial 38 | 8 | 0.1294 | 0.1291, 0.1297, 0.1293 | +0.2% |
+| Trial 33 | 8 | 0.1291 | 0.1293, 0.1293, 0.1287 | 0.0% |
+| E57b's settings | 6 | 0.1291 | 0.1294, 0.1279, 0.1299 | — |
+| Trial 28 | 8 | 0.1289 | 0.1289, 0.1292, 0.1287 | −0.1% |
+| Trial 20 | 8 | 0.1289 | 0.1292, 0.1288, 0.1286 | −0.2% |
+
+- **Meaning:** the search's +1.0–1.3% shrank to +0.4% at best on new seeds: most of it was the luck of seed 0.
+  Trial 24 passes the plan's rule (higher mean, 3 of 3 seeds above E57b's mean) and goes to the 2024 check, but
+  the gain is a third of E57b's own seed spread (0.0020). The tuned settings are steadier across seeds (spread
+  0.0004). E57b's settings were already close to the best this space offers; news from 2–3 links away adds
+  nothing on 2023.
+
+### E61. Result (2024 check)
+- **Run:** trial 24 refitted on 2020–2023 for 8 epochs with seeds 0–2 (Keck, `gnn_search refit`), scored on
+  every 2024 decision (25,985,749) and judged against E57b's cached chances for the same decisions
+  (`gnn_search check2024`, `ml/results/gnn_search_2024.csv`).
+
+| Arm | 2024 PR-AUC | Seeds 0 / 1 / 2 | vs E57b's attention arm |
+|---|---|---|---|
+| Tuned attention | 0.1156 | 0.1129 / 0.1137 / 0.1143 | −0.8% (−1.4% to 0.0%) |
+| E57b attention | 0.1165 | 0.1127 / 0.1136 / 0.1141 | — |
+| Tuned attention + XGBoost | 0.1192 | 0.1178 / 0.1184 / 0.1186 | −0.4% (−0.7% to 0.0%), 0 of 3 seeds |
+| E57b attention + XGBoost | 0.1196 | 0.1180 / 0.1186 / 0.1187 | — |
+| E55 XGBoost | 0.1156 | | |
+
+- **Meaning:** the tuned setting is not kept. Each tuned seed alone edges E57b's by 0.0001–0.0002, but the
+  three-seed average, which is the arm, is 0.8% lower: E57b's seeds differ more from each other, so averaging
+  them gains more. With XGBoost the tuned arm is +3.2% over XGBoost against E57b's +3.5%. E57b's settings stay;
+  2025 is not scored. Tuning (including 2–3 rounds of messages) found nothing that E57b's first settings miss.
 
 ---
 
