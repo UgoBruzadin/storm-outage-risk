@@ -992,6 +992,25 @@ Eleven quick analyses reusing the saved 2025 predictions, the forecast archive a
   - These are 2023 scores on sampled rows with actual weather; the network's gain on 2024 and 2025 (forecast
     weather, every decision) was about the same size in full form (+3.5%, +1.7%).
 
+### E63. The live model (2025 held out, a second look)
+- **What:** live attention, trained on 2020–2024 (6 epochs, seeds 0–2), averaged with live/model_usa's held-out
+  XGBoost, scored on every 2025 decision with the five-run mean (25,261,021 county-hours, 150,122 new outages).
+  E57b had already scored 2025, so this is a second look at that year. `ml/train_live_gnn.py heldout`;
+  `ml/results/live_usa_gnn_2025.csv`.
+
+| Model | PR-AUC (95% storm-day range) | × warnings + outlook | vs live XGBoost |
+|---|---|---|---|
+| warnings + outlook | 0.0216 (0.0176–0.0262) | | |
+| live XGBoost | 0.0975 (0.0822–0.1127) | 4.51× | |
+| live network | 0.0983 (0.0830–0.1129) | 4.54× | +0.7% (−2.0 to +3.4%) |
+| **live network + XGBoost** | **0.1008 (0.0853–0.1158)** | **4.66×** | **+3.3% (+1.8 to +4.9%)** |
+
+- **Meaning:** the 2023 gain holds on 2025: +3.3%, and each seed's average alone scores 0.1000–0.1008. In the
+  top 0.75% of county-hours, 16.5% of alerts are followed by an outage (16.2% for live XGBoost).
+- **Built:** the final networks (2020–2025) are exported to `live/model_usa_gnn/` and run by `live/usa_gnn.py`;
+  alert level 0.0962. `live/parity_usa_gnn.py`: the live chances match the training code's on 2,159 county-hours
+  of 2025 (largest difference 4×10⁻⁷). Not yet deployed; the frozen live-usa-v1 blind test is unchanged.
+
 ---
 
 ## Open experiments
