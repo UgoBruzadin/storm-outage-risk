@@ -1030,6 +1030,15 @@ Eleven quick analyses reusing the saved 2025 predictions, the forecast archive a
   weather, its 20 Nov 2026 chances differ from the live ones by up to 5.6×10⁻⁴ on chances near 0.01. The lower-48
   jobs read only the archive and are unaffected. The live MO + IL job is left as frozen; the preregistration scores
   both versions and labels the live one.
+- **Replay of 1 Jan-5 Dec 2026 done (8 Dec 2026):** 8,134 of 8,136 decision hours for the lower 48 (both models) and
+  for Missouri + Illinois; the two missing, 21 Feb 12Z and 13Z, have no HRRR run 2-6 h old in the archive. 229
+  restarts, every one a network failure (IEM unreachable, connection resets). On the 8 hours where the live
+  lower-48 job also ran (2-5 Dec), the replay's live-usa-v1 chances equal the published ones exactly, every alert
+  the same.
+- **The live record has large gaps.** GitHub runs the every-5-minutes schedule only about every 8 hours; until
+  26 Nov 2026 about 02 UTC, workflow_dispatch runs every 20 minutes (started from outside this machine) filled the
+  rest. Since they stopped, the live jobs save 1-3 hours a day (Missouri + Illinois: 575 of 720 November hours).
+  Set A will be small; the replay (set B) covers every hour.
 
 ---
 
