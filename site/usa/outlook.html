@@ -90,7 +90,7 @@
     <td class="n">${rs.filter(r => r.lv === hi).length}</td><td class="n">${rs.filter(r => r.lv === el).length}</td>
     <td>${rs.sort((a, b) => b.p - a.p).map(r => `<a href="${USA.countyUrl(r.id)}">${USA.esc(C[r.id].n)}</a>`).join(", ")}</td></tr>`).join("")
     || `<tr><td colspan="4">None this hour.</td></tr>`;
-  const img = `https://ugobruzadin.github.io/storm-outage-live/usa/outlook.svg`;
+  const img = `https://huggingface.co/datasets/UgoNunes/storm-outage-live/resolve/main/usa/outlook.svg`;
   document.getElementById("img-link").textContent = img;
   document.getElementById("img").href = img;
   fetch(img, { method: "HEAD", cache: "no-cache" }).then(r => { if (!r.ok) throw 0; }).catch(() => {

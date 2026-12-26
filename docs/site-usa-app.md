@@ -50,7 +50,7 @@ one alert). Warnings + outlook get the same number of alert hours.
    the app from it. The pages link to the deck as `../`; moving it is a few links.
 2. **The outlook image needs a public URL that serves SVG as an image.** raw.githubusercontent.com serves it as
    text, so `<img>` won't show it. Turn on GitHub Pages for storm-outage-live (the page assumes
-   `https://ugobruzadin.github.io/storm-outage-live/usa/outlook.svg`), or copy it into this site.
+   `https://huggingface.co/datasets/UgoNunes/storm-outage-live/resolve/main/usa/outlook.svg`), or copy it into this site.
 3. **Unreliable counties** (17, `hist_quiet_event_rate` > 0.2): the site already leaves them out of the top list and
    the outlook and flags them on their pages and cards; the alerts still go out until `send.py` skips them.
 4. **Wording**: every page is new public text. Read before anything ships.

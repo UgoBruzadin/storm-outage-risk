@@ -491,7 +491,7 @@ svg { display: block; width: 100%; height: auto; overflow: visible; }
       <p class="note disclaimer" data-t="live.disclaimer"></p>
       <p class="note" data-t="live.model"></p>
       <p class="note" id="live-usa"></p>
-      <a class="live-repo" href="https://github.com/UgoBruzadin/storm-outage-live" data-t="live.repo"></a>
+      <a class="live-repo" href="https://huggingface.co/datasets/UgoNunes/storm-outage-live/tree/main" data-t="live.repo"></a>
     </div>
   </div>
 </section>
@@ -756,8 +756,8 @@ function legend(svg, x, y, w, colors, domain, ticks, format, title) {
   g.append("text").attr("x", 0).attr("y", -6).text(title);
 }
 
-// the live forecast from the storm-outage-live repo, refreshed by its hourly job: latest.json, and hours/ (with its index.json) for the time slider
-const LIVE = "https://raw.githubusercontent.com/UgoBruzadin/storm-outage-live/main";
+// the live forecast from the storm-outage-live dataset on Hugging Face, refreshed hourly by the job on the PC: latest.json, and hours/ (with its index.json) for the time slider
+const LIVE = "https://huggingface.co/datasets/UgoNunes/storm-outage-live/resolve/main";
 const PAST_HOURS = 23;                                   // the slider: the newest forecast and up to 23 saved before it
 function liveNow(data, allFeatures, allStates) {
   const features = allFeatures.filter(f => LIVE_STATES.includes(f.properties.state));

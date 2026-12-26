@@ -170,7 +170,7 @@ def gray_missing(fig, df, value, note):
 
 
 # --- page furniture, in the story page's style --------------------------------------------------------
-LIVE_LATEST = "https://raw.githubusercontent.com/UgoBruzadin/storm-outage-live/main/latest.json"
+LIVE_LATEST = "https://huggingface.co/datasets/UgoNunes/storm-outage-live/resolve/main/latest.json"
 
 
 def kicker(words):
@@ -195,7 +195,7 @@ def stat_row(stats):
 
 @st.cache_data(ttl=600, show_spinner=False)
 def live_latest():
-    """The newest live forecast (storm-outage-live), or None if GitHub can't be reached."""
+    """The newest live forecast (storm-outage-live), or None if Hugging Face can't be reached."""
     import urllib.request
     from datetime import datetime
     from zoneinfo import ZoneInfo

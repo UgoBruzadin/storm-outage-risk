@@ -5,7 +5,7 @@
 
 const USA = (() => {
   const ROOT = (document.currentScript && document.currentScript.src || "").replace(/usa\.js.*$/, "");
-  const LIVE = "https://raw.githubusercontent.com/UgoBruzadin/storm-outage-live/main";
+  const LIVE = "https://huggingface.co/datasets/UgoNunes/storm-outage-live/resolve/main";
   const FALLBACK_LEVELS = [{ name: "Elevated", chance: 0.10 }, { name: "High", chance: 0.20 }];
   const cache = {};
 
