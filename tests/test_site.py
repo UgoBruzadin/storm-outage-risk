@@ -17,12 +17,13 @@ def lookup(text, key):
 
 
 def test_every_text_key_on_the_story_page_is_in_text_yaml():
-    html = (SITE / "index.html").read_text()
+    html = (SITE / "how-it-works.html").read_text()   # the story page (index.html is the live map)
     text = yaml.safe_load((SITE / "text.yaml").read_text())
     keys = set(re.findall(r'data-t="([\w.]+)"', html))
     keys |= set(re.findall(r'\bTp?\(\s*"([\w.]+)"', html))                       # T("a.b") and Tp("a.b")
     keys |= {k for pair in re.findall(r'\bTp?\(\s*\w+ \? "([\w.]+)" : "([\w.]+)"', html) for k in pair}
-    keys |= {f"{section}.menu" for section in re.findall(r'<section class="slide[^"]*" id="(\w+)"', html)}
+    sections = re.findall(r'<section class="slide(?! intro)[^"]*" id="(\w+)"', html)   # the intro isn't in the contents
+    keys |= {f"{section}.menu" for section in sections}
     assert keys, "found no text keys: has the page's lookup changed?"
     missing = sorted(k for k in keys if lookup(text, k) is None)
     assert not missing, f"text.yaml is missing {missing}"
