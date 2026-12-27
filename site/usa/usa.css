@@ -209,7 +209,7 @@ code { font: .88em ui-monospace, SFMono-Regular, Menlo, monospace; background: v
 .replay .lead { margin-bottom: 14px; max-width: 80ch; font-size: 1rem; }
 .replay-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 350px); gap: 22px; align-items: start; }
 .replay-map .player { margin: 0 0 6px; }
-.replay-map .map { display: block; width: 100%; max-height: calc(100svh - 330px); }
+.replay-map .map { display: block; width: 100%; max-height: calc(100svh - 410px); min-height: 300px; }
 .replay-map .note { margin-top: 6px; }
 .storms { grid-template-columns: 1fr; gap: 8px; }
 .storms > button { gap: 5px; padding: 9px 13px; }
@@ -221,3 +221,10 @@ code { font: .88em ui-monospace, SFMono-Regular, Menlo, monospace; background: v
 .storms .m-pair { gap: 3px; }
 .storm-cap { margin: 0 0 8px; font-size: .78rem; }
 @media (max-width: 900px) { .replay-grid { grid-template-columns: 1fr; } .replay-map .map { max-height: none; } }
+.facts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.facts > div, .facts > button { gap: 3px; padding: 9px 12px; }
+.facts .q { font-size: .74rem; }
+.facts .say { font-size: .84rem; line-height: 1.35; }
+.facts .go { color: var(--accent); font-size: .78rem; font-weight: 600; }
+.facts .go::after { content: " →"; }
+@media (max-width: 640px) { .facts { grid-template-columns: 1fr; } }

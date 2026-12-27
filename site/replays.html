@@ -40,6 +40,7 @@
         </div>
         <svg class="map" id="map" role="img" aria-label="Map of the storm hour by hour"></svg>
         <div class="legend" id="legend"></div>
+        <div class="qcards facts" id="facts"></div>
         <p class="note">Forecasts: the USA live model's twin, trained on 2020–2024 and run the way the live feed runs.
           2025 is a year it never saw. Outages: EAGLE-I.</p>
       </div>
@@ -62,7 +63,7 @@
 "use strict";
 (async () => {
   USA.theme(document.querySelector(".theme"));
-  const [map, R] = await Promise.all([USA.data("map.json"), USA.data("replays.json")]);
+  const [map, R, info] = await Promise.all([USA.data("map.json"), USA.data("replays.json"), USA.data("counties.json")]);
   const levels = [{ name: "Elevated", chance: R.level }, { name: "High", chance: 0.20 }];
   const m = USA.drawMap(document.getElementById("map"), map);
   document.getElementById("legend").innerHTML = USA.legendItems(levels)
@@ -91,6 +92,20 @@
     stop();
     T.max = storm.frames.length - 1;
     document.querySelectorAll("#storms button").forEach((b, i) => b.setAttribute("aria-pressed", i === k));
+    // three facts about the storm, from its hourly frames: how long, how wide, and its worst hour (a button to it)
+    const when = h => USA.parseIso(h).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric",
+      hour: "numeric", timeZone: "America/Chicago" }).replace(" AM", " am").replace(" PM", " pm");
+    const out = new Set(storm.frames.flatMap(f => f.out));
+    const states = new Set([...out].map(j => info.counties[ids[j]]?.s).filter(Boolean));
+    let worst = 0;
+    storm.frames.forEach((f, i) => { if (f.out.length > storm.frames[worst].out.length) worst = i; });
+    const first = storm.frames[0].h, last = storm.frames[storm.frames.length - 1].h;
+    const hours = Math.round((USA.parseIso(last) - USA.parseIso(first)) / 36e5) + 1;
+    document.getElementById("facts").innerHTML = `
+      <div><span class="q">How long?</span><span class="say"><b>${hours} hours</b>, ${when(first)} to ${when(last)}</span></div>
+      <div><span class="q">How wide?</span><span class="say"><b>${out.size.toLocaleString()} counties</b> in ${states.size} states had 5%+ of customers out at some point</span></div>
+      <button type="button" id="worst"><span class="q">The worst hour</span><span class="say"><b>${storm.frames[worst].out.length} counties</b> out at once, ${when(storm.frames[worst].h)}</span><span class="go">Show it</span></button>`;
+    document.getElementById("worst").onclick = () => { stop(); frame(worst); };
     frame(0);
   }
   function stop() { clearInterval(timer); timer = null; play.textContent = "▶ Play"; }
