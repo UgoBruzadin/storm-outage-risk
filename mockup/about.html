@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About · Storm Outage Risk (mockup)</title>
+<script>try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<link rel="stylesheet" href="../site/usa/usa.css">
+<link rel="stylesheet" href="mockup.css">
+</head>
+<body>
+<script src="shell.js"></script>
+<main>
+  <p class="kicker">About</p>
+  <h1>Built by Ugo Bruzadin Nunes.</h1>
+  <div class="ph"><span class="tag">Placeholder · your words</span><br>
+    Two or three sentences: who you are, why you built this, what you're looking for. A photo is optional.
+    Links: LinkedIn, GitHub, resume, email.</div>
+
+  <section>
+    <h2>The project</h2>
+    <dl class="kv">
+      <dt>What</dt><dd>An hourly forecast of new power outages for every county in the lower 48</dd>
+      <dt>Stack</dt><dd>Python, SQL, dbt, DuckDB, XGBoost, geospatial (GeoPandas), d3</dd>
+      <dt>Data</dt><dd>DOE EAGLE-I, NOAA HRRR, NWS warnings, SPC outlooks, canopy, roads, soil, flood zones, Census</dd>
+      <dt>Code</dt><dd><a href="https://github.com/UgoBruzadin/storm-outage-risk">github.com/UgoBruzadin/storm-outage-risk</a></dd>
+      <dt>Forecasts</dt><dd><a href="https://huggingface.co/datasets/UgoNunes/storm-outage-live">Every forecast, hour by hour</a></dd>
+      <dt>Built with</dt><dd>Claude Code</dd>
+    </dl>
+  </section>
+
+  <section>
+    <h2>What's next</h2>
+    <div class="ph"><span class="tag">Placeholder · today's last slide</span><br>The blind test's grading, and the
+      next models.</div>
+  </section>
+</main>
+</body>
+</html>

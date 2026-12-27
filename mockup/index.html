@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Storm Outage Risk</title>
+<!-- The USA front page (scripts/make_usa_site.py builds its data). -->
+<meta name="description" content="Will the power go out? An experimental, hourly forecast of storm power outages for every county in the lower 48 states.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
+<script>try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<link rel="stylesheet" href="../site/usa/usa.css">
+<link rel="stylesheet" href="mockup.css">
+</head>
+<body>
+<script src="shell.js"></script>
+
+<main>
+  <section>
+    <p class="kicker">Every county in the lower 48 · updated every hour</p>
+    <h1>Will the power go out?</h1>
+    <p class="lead">The chance that a storm knocks out power to at least 5% of a county's customers in the next few
+      hours, from the latest HRRR weather runs, official warnings, and what each county's grid, trees and soil have
+      done in past storms.</p>
+    <div class="search">
+      <input id="q" type="search" placeholder="Your county or ZIP code" autocomplete="off" aria-label="Find a county or ZIP code">
+    </div>
+    <p class="banner" id="banner" hidden></p>
+
+    <div class="live">
+      <div>
+        <svg class="map" id="map" role="img" aria-label="Map of every county's chance of a new power outage in the next hours"></svg>
+        <div class="legend" id="legend"></div>
+        <div class="player" id="player" hidden>
+          <button class="btn" id="play" type="button">▶ Play</button>
+          <input type="range" id="t" min="0" max="0" value="0" aria-label="Which forecast">
+          <span class="clock" id="clock"></span>
+        </div>
+        <p class="note" id="past-note" hidden></p>
+        <p class="note">Click a county for its forecast. Zoom with two fingers, or Ctrl + scroll. The window is the 6
+          hours starting 2 hours after the forecast hour.</p>
+      </div>
+      <aside class="card" id="card">
+        <p class="kicker" id="top-title">Highest chances now</p>
+        <ul class="top" id="top"></ul>
+        <p class="note" id="count"></p>
+      </aside>
+    </div>
+  </section>
+
+  <section>
+    <div class="proof">
+      <a href="how-it-works.html#result"><div class="big">4.7×</div>
+        <div class="sub">the official warnings' score at ranking new outages, two hours ahead, on 2025: a year it never trained on (95% range 4.2–5.3×)</div>
+        <span class="go">How it works →</span></a>
+      <a href="track-record.html#blind-test"><div class="big">Live since Nov 1</div>
+        <div class="sub">A frozen model forecasting Missouri and Illinois every hour, saved before the weather, graded when the official outage records come out</div>
+        <span class="go">The blind test →</span></a>
+      <a href="track-record.html"><div class="big">3,089 counties</div>
+        <div class="sub">Every county in the lower 48 with outage records, every hour, from public data only</div>
+        <span class="go">Track record →</span></a>
+    </div>
+  </section>
+
+  <section id="alerts-now">
+    <h2>Alerts up now</h2>
+    <div class="ph"><span class="tag">Placeholder · from today's Outlook page</span><br>
+      <b>The Outlook table moves here:</b> counties at High and Elevated, by state, with the share/embed image and
+      the county RSS feeds tucked under a "Share or embed" link. The Outlook page itself goes away.</div>
+  </section>
+
+  <section hidden>
+    <h2>Is it any good?</h2>
+    <p class="lead" id="pitch">Replayed on 2025, a year the model never trained on, with the same alert rule the live feed uses.</p>
+    <div class="tiles" id="tiles"></div>
+    <div class="links">
+      <a href="scorecard.html"><b>The scorecard</b><span>Every alert the rule would have sent in 2025, and how many
+        were followed by an outage, by month and by state. Live alerts are added as they go out.</span></a>
+      <a href="replays.html"><b>Storm replays</b><span>Five 2025 storms hour by hour: the chance building, the
+        warnings, then the outages.</span></a>
+      <a href="outlook.html"><b>The outage outlook</b><span>One map of where alerts are up, to share or embed, and the
+        county alert feeds.</span></a>
+      <a href="../#live"><b>The blind test</b><span>Missouri and Illinois: a model frozen on Nov 1, 2026, forecasting
+        live, scored only on outages that come after.</span></a>
+    </div>
+  </section>
+
+  <p class="disclaimer">Experimental research forecast. Not from your utility or the National Weather Service: don't
+    use it for safety decisions. Outage history: EAGLE-I (Oak Ridge National Laboratory). Weather: NOAA HRRR, NWS
+    warnings, SPC outlooks (via Iowa Environmental Mesonet).</p>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="../site/usa/usa.js"></script>
+<script>
+"use strict";
+(async () => {
+  const [map, info, L, rec] = await Promise.all([USA.data("map.json"), USA.data("counties.json"), USA.live(),
+    USA.data("record.json").catch(() => null)]);
+  const C = info.counties;
+  USA.banner(document.getElementById("banner"), L);
+
+  const m = USA.drawMap(document.getElementById("map"), map);
+  let F = L, picked = null;                     // the forecast on screen (the newest, or one from the slider)
+  const paint = () => m.counties.style("fill", f => USA.fill(F.byId.has(f.id) ? F.byId.get(f.id).p : null, F.levels));
+  paint();
+  document.getElementById("legend").innerHTML = USA.legendItems(L.levels)
+    .map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join("");
+
+  const tip = USA.tip();
+  m.counties.on("pointermove", (e, f) => {
+    const c = C[f.id], v = F.byId.get(f.id);
+    if (!c) return tip.hide();
+    tip.show(e, `<b>${USA.esc(c.n)}, ${c.s}</b><br>${v ? USA.pct(v.p) : "no forecast"}`);
+  }).on("pointerleave", () => tip.hide()).on("click", (e, f) => C[f.id] && show(f.id));
+
+  const cardEl = document.getElementById("card");
+  const listHtml = cardEl.innerHTML;
+  function show(id, zoom) {
+    picked = id;
+    m.select(id);
+    if (zoom) m.zoomTo(id);
+    cardEl.innerHTML = USA.card(id, C[id], F) +
+      `<p class="note"><a href="#" id="back">← Highest chances</a></p>`;
+    document.getElementById("back").onclick = e => { e.preventDefault(); picked = null; m.select(null); m.reset(); list(); history.replaceState(null, "", location.pathname); };
+    history.replaceState(null, "", `?county=${encodeURIComponent(id)}`);
+  }
+  function list() {
+    cardEl.innerHTML = listHtml;
+    document.getElementById("top-title").textContent = F.past ? "Highest chances in this forecast" : "Highest chances now";
+    const reliable = F.latest.counties.filter(([id]) => C[id] && !C[id].unreliable).sort((a, b) => b[1] - a[1]);
+    document.getElementById("top").innerHTML = reliable.slice(0, 10).map(([id, p]) => {
+      const lv = USA.levelOf(p, L.levels);
+      return `<li data-id="${id}"><span>${USA.esc(C[id].n)}, ${C[id].s}</span><b>${USA.pct(p)}${lv ? ` · ${lv.name}` : ""}</b></li>`;
+    }).join("");
+    document.querySelectorAll("#top li").forEach(li => li.onclick = () => show(li.dataset.id, true));
+    const n = L.levels.map(lv => F.latest.counties.filter(([id, p]) => p >= lv.chance && C[id] && !C[id].unreliable).length);
+    const flagged = Object.values(C).filter(c => c.unreliable).length;
+    document.getElementById("count").innerHTML =
+      `${n[0]} ${n[0] === 1 ? "county" : "counties"} at ${L.levels[0].name} or above, ${n[1]} at ${L.levels[1].name}. ` +
+      `Forecast for ${USA.windowText(F.latest, "America/Chicago")}${F.sample ? "" : `, made ${USA.ago(F.latest.generated_at)}`}. ` +
+      `Not listed: ${flagged} counties whose outage record is unreliable (shown on their county page).`;
+  }
+  list();
+  USA.search(document.getElementById("q"), C, id => show(id, true));
+  const pre = new URLSearchParams(location.search).get("county");
+  if (pre && C[pre]) show(pre, true);
+
+  // the time slider: the newest forecast and the ones saved before it
+  const frames = await USA.history(L);
+  if (frames.length > 1) {
+    const t = document.getElementById("t"), play = document.getElementById("play"), clock = document.getElementById("clock");
+    const made = d => USA.parseIso(d.decision_hour).toLocaleString("en-US", { timeZone: "America/Chicago",
+      weekday: "short", month: "short", day: "numeric", hour: "numeric", timeZoneName: "short" });
+    let timer = null;
+    const go = k => {
+      F = frames[k]; t.value = k;
+      clock.textContent = `${made(F.latest)}${F.past ? "" : " · newest"}`;
+      paint();
+      picked ? show(picked) : list();
+    };
+    const stop = () => { clearInterval(timer); timer = null; play.textContent = "▶ Play"; };
+    t.max = frames.length - 1;
+    t.oninput = () => { stop(); go(+t.value); };
+    play.onclick = () => {
+      if (timer) return stop();
+      if (+t.value === frames.length - 1) go(0);
+      play.textContent = "❚❚ Pause";
+      timer = setInterval(() => (+t.value >= frames.length - 1 ? stop() : go(+t.value + 1)), 900);
+    };
+    go(frames.length - 1);
+    document.getElementById("player").hidden = false;
+    const note = document.getElementById("past-note");
+    note.textContent = `Slide back through the last ${frames.length} saved forecasts, to ${made(frames[0].latest)}. ` +
+      "Hours the hourly job missed are skipped. Earlier forecasts show counties at 0.5% or more; the rest read as under 1%.";
+    note.hidden = false;
+  }
+
+  if (rec) {
+    const [el, hi] = rec.levels;
+    const p = v => `${Math.round(v * 100)}%`;
+    document.getElementById("tiles").innerHTML = `
+      <div class="tile"><div class="v">${el.model.per_county}</div><div class="k">${el.name} alerts a year in a typical county</div>
+        <div class="vs">${hi.model.per_county} at ${hi.name}</div></div>
+      <div class="tile"><div class="v">${p(el.model.hit)}</div><div class="k">of ${el.name} alerts were followed by an outage</div>
+        <div class="vs">warnings + outlook, same number of alert hours: ${p(el.official.hit)}</div></div>
+      <div class="tile"><div class="v">${p(el.model.caught)}</div><div class="k">of ${el.model.outages.toLocaleString()} new outages had an alert first</div>
+        <div class="vs">warnings + outlook: ${p(el.official.caught)}</div></div>
+      <div class="tile"><div class="v">${el.model.warning_h} h</div><div class="k">median warning before the outage began</div>
+        <div class="vs">warnings + outlook: ${el.official.warning_h} h</div></div>`;
+  }
+})();
+</script>
+</body>
+</html>
