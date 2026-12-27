@@ -86,6 +86,13 @@
     </a>
   </section>
 
+  <section id="alerts-2025">
+    <h2>How the alerts did in 2025</h2>
+    <p class="lead" id="a25-lead">The map raises an alert when a county's chance gets high enough. I replayed that rule
+      on every hour of 2025, a year the model never trained on, next to the official NWS warnings plus SPC outlooks.</p>
+    <div class="a25" id="a25"></div>
+  </section>
+
   <section id="alerts-now">
     <h2 id="up-title">Alerts up now</h2>
     <p class="lead" id="up-lead"></p>
@@ -111,7 +118,8 @@
 "use strict";
 (async () => {
   USA.theme(document.querySelector(".theme"));
-  const [map, info, L] = await Promise.all([USA.data("map.json"), USA.data("counties.json"), USA.live()]);
+  const [map, info, L, rec] = await Promise.all([USA.data("map.json"), USA.data("counties.json"), USA.live(),
+    USA.data("record.json").catch(() => null)]);
   const C = info.counties;
   USA.banner(document.getElementById("banner"), L);
 
@@ -191,6 +199,49 @@
     note.hidden = false;
   }
 
+
+  // How the alerts did in 2025: four questions, each with this forecast and the official warnings side by side
+  // (usa/data/record.json, the Elevated level). Each card links to the track record's full replay.
+  if (rec) {
+    const lv = rec.levels[0], m = lv.model, o = lv.official;
+    const p = v => `${Math.round(v * 100)}%`;
+    document.getElementById("a25-lead").innerHTML = `The map raises an alert when a county's chance reaches
+      ${p(lv.chance)}. I replayed that rule on every hour of 2025, a year the model never trained on, and gave the
+      official NWS warnings plus SPC outlooks the same number of alert hours, so the two can be compared fairly.`;
+    const n = v => v.toLocaleString();
+    // the difference from the official warnings, as a badge: up, down, or about the same
+    const badge = (kind, text) => `<span class="delta ${kind}">${kind === "up" ? "▲" : kind === "down" ? "▼" : "≈"} ${text}</span>`;
+    const pts = (a, b) => Math.round((a - b) * 100);
+    // two bars: this forecast and the official warnings, on the same scale
+    const meters = (a, b, fmt) => {
+      const max = Math.max(a, b);
+      const row = (who, v, color) => `<span class="m-row"><span class="m-who">${who}</span>` +
+        `<span class="m-track"><i style="width:${100 * v / max}%;background:${color}"></i></span><b>${fmt(v)}</b></span>`;
+      return `<span class="m-pair">${row("This forecast", a, "var(--c4)")}${row("Official warnings", b, "var(--accent)")}</span>`;
+    };
+    const card = (q, sentence, pair, delta) => `<a href="track-record.html#year"><span class="q">${q}</span>
+      <span class="say">${sentence}</span>${pair}${delta}</a>`;
+    const signed = v => `${v >= 0 ? "+" : ""}${v}`;
+    document.getElementById("a25").innerHTML = [
+      card("How often does it alert?",
+        `In a typical county it sends <b>${m.per_county} alerts a year</b>. The official warnings send <b>${o.per_county}</b>.`,
+        meters(m.per_county, o.per_county, v => v),
+        badge("same", "About the same")),
+      card("How often was an alert right?",
+        `<b>${p(m.hit)}</b> of its alerts were followed by a new outage. For the official warnings, <b>${p(o.hit)}</b>.`,
+        meters(m.hit, o.hit, p),
+        badge(m.hit >= o.hit ? "up" : "down", `${signed(pts(m.hit, o.hit))} points`)),
+      card("How many outages did it see coming?",
+        `It alerted ahead of <b>${p(m.caught)}</b> of 2025's ${n(m.outages)} new outages. The official warnings, <b>${p(o.caught)}</b>.`,
+        meters(m.caught, o.caught, p),
+        badge(m.caught >= o.caught ? "up" : "down", `${signed(pts(m.caught, o.caught))} points`)),
+      card("How much warning?",
+        `Its alerts came a typical <b>${m.warning_h} hours</b> before the outage started. The official warnings, <b>${o.warning_h} hours</b>.`,
+        meters(m.warning_h, o.warning_h, v => `${v} h`),
+        m.warning_h >= o.warning_h ? badge("up", `+${m.warning_h - o.warning_h} h more warning`)
+          : badge("down", `${o.warning_h - m.warning_h} h less warning`)),
+    ].join("");
+  }
 })();
 </script>
 <script>

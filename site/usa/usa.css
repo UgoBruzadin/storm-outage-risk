@@ -182,3 +182,22 @@ code { font: .88em ui-monospace, SFMono-Regular, Menlo, monospace; background: v
 .proof .sub { color: var(--ink-2); font-size: .93rem; line-height: 1.45; }
 .proof .go { color: var(--accent); font-size: .88rem; font-weight: 600; margin-top: auto; padding-top: 4px; }
 .proof .go::after { content: " →"; }
+
+/* the front page's 2025 alert record: a question, one sentence with the numbers, and the difference from the
+   official warnings as a badge */
+.a25 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.a25 a { display: flex; flex-direction: column; gap: 8px; text-decoration: none; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; transition: border-color .15s; }
+.a25 a:hover, .a25 a:focus-visible { border-color: var(--accent); }
+.a25 .q { font-size: .82rem; font-weight: 700; letter-spacing: .02em; color: var(--muted); }
+.a25 .say { font-size: 1rem; line-height: 1.45; color: var(--ink-2); }
+.a25 .say b { color: var(--ink); font-size: 1.15em; }
+.delta { align-self: flex-start; margin-top: auto; font-size: .82rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
+.delta.up { color: var(--green); background: color-mix(in srgb, var(--green) 13%, transparent); }
+.delta.down { color: var(--elevated); background: color-mix(in srgb, var(--elevated) 13%, transparent); }
+.delta.same { color: var(--ink-2); background: var(--grid); }
+.m-pair { display: grid; gap: 5px; margin-top: 2px; }
+.m-row { display: grid; grid-template-columns: 7.8em 1fr 3.2em; gap: 8px; align-items: center; font-size: .8rem; color: var(--ink-2); }
+.m-row b { text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; }
+.m-track { height: 9px; background: var(--grid); border-radius: 5px; overflow: hidden; }
+.m-track i { display: block; height: 100%; border-radius: 5px; }
