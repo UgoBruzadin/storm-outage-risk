@@ -72,6 +72,8 @@
       budget.</p>
     <div class="tabs" id="lv-tabs"></div>
     <div class="tiles" id="tiles"></div>
+    <p class="note">By design the forecast looks at most 8 hours ahead (the 6 hours starting 2 hours after each
+      forecast), so how far ahead its alerts come isn't compared with outlooks issued a day or more ahead.</p>
 
     <h3 style="margin-top:28px">Month by month: new outages, and how many had an alert first</h3>
     <svg class="chart" id="months" role="img" aria-label="New outages each month of 2025, with the share alerted by the model and by warnings + outlook"></svg>
@@ -136,7 +138,7 @@
       <div class="tile"><div class="v">${m.per_county}</div><div class="k">alerts a year, average county</div><div class="vs">${m.alerts.toLocaleString()} in all, ${rec.counties.toLocaleString()} counties</div></div>
       <div class="tile"><div class="v">${p(m.hit)}</div><div class="k">followed by an outage</div><div class="vs">warnings + outlook: ${p(o.hit)}</div></div>
       <div class="tile"><div class="v">${p(m.caught)}</div><div class="k">of ${m.outages.toLocaleString()} new outages had an alert first</div><div class="vs">warnings + outlook: ${p(o.caught)}</div></div>
-      <div class="tile"><div class="v">${m.warning_h} h</div><div class="k">median warning before an outage</div><div class="vs">warnings + outlook: ${o.warning_h} h</div></div>`;
+`;
     tabs.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.i === i));
   };
   tabs.onclick = e => { const b = e.target.closest("button"); if (b) tiles(+b.dataset.i); };

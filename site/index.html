@@ -200,7 +200,7 @@
   }
 
 
-  // How the alerts did in 2025: four questions, each with this forecast and the official warnings side by side
+  // How the alerts did in 2025: three questions, each with this forecast and the official warnings side by side
   // (usa/data/record.json, the Elevated level). Each card links to the track record's full replay.
   if (rec) {
     const lv = rec.levels[0], m = lv.model, o = lv.official;
@@ -235,11 +235,6 @@
         `It alerted ahead of <b>${p(m.caught)}</b> of 2025's ${n(m.outages)} new outages. The official warnings, <b>${p(o.caught)}</b>.`,
         meters(m.caught, o.caught, p),
         badge(m.caught >= o.caught ? "up" : "down", `${signed(pts(m.caught, o.caught))} points`)),
-      card("How much warning?",
-        `Its alerts came a typical <b>${m.warning_h} hours</b> before the outage started. The official warnings, <b>${o.warning_h} hours</b>.`,
-        meters(m.warning_h, o.warning_h, v => `${v} h`),
-        m.warning_h >= o.warning_h ? badge("up", `+${m.warning_h - o.warning_h} h more warning`)
-          : badge("down", `${o.warning_h - m.warning_h} h less warning`)),
     ].join("");
   }
 })();
