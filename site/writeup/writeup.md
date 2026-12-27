@@ -19,13 +19,13 @@ canopy_by_state). Numbers still from the two-state model say so where they appea
 docs/site-usa-plan.md. -->
 
 ::: hero
-# ⚡ Storm Outage Risk
+# Storm Outage Risk
 
 When a storm moves through, which US counties will lose power in the next few hours? This model ranks every county in the lower 48, every hour, by its risk of a new outage two hours ahead, using only what a utility would know at the time, including the weather forecasts available then. That tells utilities and emergency managers where to send repair crews before the lines come down.
 
 ::: buttons
-- [← The two-minute story](../)
-- **[Open the dashboard](https://storm-outage-risk.streamlit.app)**
+- **[See the live map](../)**
+- [How it works, in short](../how-it-works.html)
 - [Code on GitHub](https://github.com/UgoBruzadin/storm-outage-risk)
 
 :::
@@ -819,11 +819,11 @@ Python, SQL, DuckDB, dbt, pixi, scikit-learn, XGBoost, MLflow, geopandas, raster
 :::
 ## The app {#app}
 
-A first version of the public county map is at [usa/](../usa/). Since 2 December 2026 it shows the whole-country live forecast, updated hourly from the frozen model `live-usa-v1`.
+The public county map is the site's [front page](../). Since 2 December 2026 it shows the whole-country live forecast, updated hourly from the frozen model `live-usa-v1`.
 
 - **Find your county.** Search by county or ZIP code; the county is the finest unit the data supports.
 - **Elevated and High levels.** A plain level beside the chance, with each level's 2025 record: how often it was followed by an outage, and how many outages it covered.
-- **The scorecard.** Every alert the rule would have sent in 2025 and whether an outage followed, by month and by state. Live alerts are added once the outage data for those hours is out.
+- **The track record.** Every alert the rule would have sent in 2025 and whether an outage followed, by month and by state. Live alerts are added once the outage data for those hours is out.
 - **Storm replays.** Five 2025 storms hour by hour.
 - **Alert feeds.** Each county has an RSS feed that sends an alert once per storm.
 

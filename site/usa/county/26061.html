@@ -12,13 +12,13 @@
 </head>
 <body>
 <header class="bar">
-  <a class="home" href="../">⚡ Storm Outage Risk</a>
+  <a class="home" href="../../">Storm Outage Risk</a>
   <nav>
-    <a href="../">Now</a>
-    <a href="../scorecard.html">Scorecard</a>
-    <a href="../replays.html">Storm replays</a>
-    <a href="../outlook.html">Outlook</a>
-    <a href="../../">How it was built</a>
+    <a href="../../">Live</a>
+    <a href="../../track-record.html">Track record</a>
+    <a href="../../replays.html">Storm replays</a>
+    <a href="../../how-it-works.html">How it works</a>
+    <a href="../../about.html">About</a>
   </nav>
   <button class="theme" type="button" aria-label="Switch light or dark mode"></button>
 </header>
@@ -77,6 +77,9 @@
 
   <p class="disclaimer">Experimental research forecast. Not from your utility or the National Weather Service: don't
     use it for safety decisions.</p>
+<footer class="foot">
+  <p>Built by <a href="../../about.html">Ugo Bruzadin Nunes</a>. The code is on <a href="https://github.com/UgoBruzadin/storm-outage-risk">GitHub</a>, and every forecast is saved on <a href="https://huggingface.co/datasets/UgoNunes/storm-outage-live">Hugging Face</a>.</p>
+</footer>
 </main>
 
 <script id="county" type="application/json">{"id":"26061","n":"Houghton","s":"MI","tz":"America/New_York","cust":27579,"facts":{"events":[17.058,30.0],"hours_out":[3.143,29.0],"hit_rate":[0.049,34.0],"canopy":[67.39,93.0],"treed_roads":[0.559,91.0],"old_homes":[0.501,92.0],"saidi":[197.018,83.0]},"unreliable":false,"y2025":{"alerts":9,"hits":1,"outages":4,"caught":1,"high":2},"alerts2025":[{"start":"2025-03-30T05Z","hours":8,"peak":0.142,"hit":false},{"start":"2025-04-28T17Z","hours":5,"peak":0.168,"hit":false},{"start":"2025-06-21T03Z","hours":10,"peak":0.342,"hit":false},{"start":"2025-07-15T20Z","hours":2,"peak":0.112,"hit":false},{"start":"2025-07-27T23Z","hours":2,"peak":0.118,"hit":false},{"start":"2025-08-09T10Z","hours":1,"peak":0.104,"hit":false},{"start":"2025-11-26T03Z","hours":8,"peak":0.788,"hit":true},{"start":"2025-12-20T14Z","hours":1,"peak":0.1,"hit":false},{"start":"2025-12-29T00Z","hours":3,"peak":0.145,"hit":false}],"missed2025":["2025-11-03T18Z","2025-12-02T07Z","2025-12-29T14Z"]}</script>

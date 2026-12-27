@@ -3,1593 +3,224 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Storm Outage Risk, in Two Minutes</title>
-<!-- DRAFT (site-usa). TODO(rerun): add the headline ratio to og:description and the image alt once story.json is
-     rebuilt; social.jpg is still the Missouri + Illinois image and needs a USA version. -->
-<meta name="description" content="How early can you know which counties will lose power in a storm? A county-level outage model for the lower 48 states, tested two hours ahead on a year it never trained on.">
+<title>Storm Outage Risk: will the power go out?</title>
+<!-- The front page: the live map (data: scripts/make_usa_site.py into usa/data/; forecasts: Hugging Face). -->
+<meta name="description" content="Will the power go out? An experimental, hourly forecast of storm power outages for every county in the lower 48 states.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://ugobruzadin.github.io/storm-outage-risk/">
-<meta property="og:title" content="Which US counties will lose power in the next storm, two hours ahead?">
-<meta property="og:description" content="A county-level outage model for the lower 48, built on public data and real weather forecasts, tested two hours ahead on 2025 against official warnings and outlooks.">
+<meta property="og:title" content="Will the power go out? An hourly outage forecast for every US county">
+<meta property="og:description" content="Two hours ahead, it ranked 2025's new county power outages 4.7 times better than official warnings. Built on public data, tested on a year it never trained on, live every hour.">
 <meta property="og:image" content="https://ugobruzadin.github.io/storm-outage-risk/assets/social.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="TODO: describe the USA social image">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
-<script>
-try { const theme = localStorage.getItem("theme"); if (theme) document.documentElement.dataset.theme = theme; } catch (e) {}
-</script>
-<style>
-:root {
-  color-scheme: light;
-  --bg: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b; --ink-2: #52514e; --muted: #898781;
-  --line: #e1e0d9; --grid: #ecebe5; --accent: #2a78d6; --warm: #eb6834; --idle: #e4e3dc; --other: #c3c2b7;
-  --il: #2a78d6; --mo: #eb6834; --green: #1baf7a;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --bg: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
-    --line: #2c2c2a; --grid: #232321; --accent: #3987e5; --warm: #d95926; --idle: #2c2c2a; --other: #55554f;
-    --il: #3987e5; --mo: #d95926; --green: #199e70;
-  }
-}
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --bg: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
-  --line: #2c2c2a; --grid: #232321; --accent: #3987e5; --warm: #d95926; --idle: #2c2c2a; --other: #55554f;
-  --il: #3987e5; --mo: #d95926; --green: #199e70;
-}
-* { box-sizing: border-box; }
-/* no scroll snapping: slides taller than the window (most, on a laptop or phone) were skipped past (mandatory)
-   or held at their end (proximity) */
-html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 18px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
-a { color: var(--accent); }
-
-/* top bar + progress */
-.bar { position: fixed; inset: 0 0 auto 0; z-index: 10; display: flex; justify-content: space-between; align-items: center;
-  padding: 12px 20px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px);
-  border-bottom: 1px solid var(--line); font-size: .9rem; }
-.bar a { text-decoration: none; font-weight: 600; }
-.bar-right { display: flex; align-items: center; gap: 12px; }
-.theme { font: 1rem/1 system-ui, sans-serif; width: 32px; height: 32px; padding: 0; cursor: pointer; color: var(--ink);
-  background: transparent; border: 1px solid var(--line); border-radius: 999px; }
-.bar .home { color: var(--ink); }
-.progress { position: fixed; top: 0; left: 0; height: 3px; width: 0; background: var(--accent); z-index: 11; }
-.dots { position: fixed; right: 18px; top: 50%; transform: translateY(-50%); z-index: 10; display: flex;
-  flex-direction: column; gap: 10px; }
-.dots a { width: 9px; height: 9px; border-radius: 50%; background: var(--line); display: block; }
-.dots a.on { background: var(--accent); }
-
-/* slides */
-.slide { min-height: 100svh; display: flex; flex-direction: column; justify-content: center;
-  max-width: 1080px; margin: 0 auto; padding: 84px 56px 48px; }   /* 56px: room for the section dots */
-.kicker { font-size: .8rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
-h1, h2 { font-size: clamp(1.9rem, 4.4vw, 3.1rem); line-height: 1.08; letter-spacing: -0.02em; margin: 0 0 14px; }
-.lead { font-size: clamp(1.05rem, 2vw, 1.25rem); color: var(--ink-2); max-width: 62ch; margin: 0 0 24px; }
-.note { font-size: .85rem; color: var(--muted); max-width: 70ch; margin: 14px 0 0; }
-strong { color: var(--ink); }
-
-/* live: today's forecast map, the highest counties beside it */
-.beta { display: inline-block; padding: 2px 8px; margin-right: 6px; border-radius: 999px; letter-spacing: .06em;
-  background: color-mix(in srgb, var(--warm) 16%, transparent); color: var(--warm); }
-.live { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 32px; align-items: start; }
-#map-live { max-height: 52svh; width: auto; max-width: 100%; margin: 0 auto; }
-.live-map { min-width: 0; }
-.live-side h3 { font-size: 1rem; margin: 0 0 8px; }
-#live-top { list-style: none; padding: 0; margin: 0 0 16px; }
-#live-top li { display: grid; grid-template-columns: 1fr 4.5em 7em; gap: 12px; align-items: baseline; padding: 6px 0;
-  border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
-#live-top li em { font-style: normal; text-align: right; font-weight: 600; }
-#live-top li span { color: var(--muted); font-size: .85rem; text-align: right; }
-#live-top li.calm { display: block; }
-#live-top li.calm { color: var(--ink-2); border: 0; }
-.live-key { display: flex; flex-direction: column; gap: 4px; font-size: .82rem; color: var(--ink-2); }
-.live-key span::before { content: ""; display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 8px;
-  vertical-align: -1px; background: var(--c); box-shadow: inset 0 0 0 var(--ring, 0) var(--ink); }
-.live .disclaimer { color: var(--ink-2); }
-.live-repo { font-size: .9rem; font-weight: 600; }
-.county.alert { stroke: var(--ink); stroke-width: 1.6; }
-.county.linked { stroke: var(--ink); stroke-width: 1.4; }
-#trees .map svg { max-height: 36svh; }
-#trees .tabs { margin-bottom: 12px; }
-/* the trees slide's tabs, in labeled groups that wrap instead of scrolling */
-#place-tabs { display: grid; gap: 2px; border-bottom: 1px solid var(--line); overflow: visible; }
-.tabgroup { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 2px; }
-.tabgroup-label { flex: 0 0 8.5em; white-space: nowrap; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
-  color: var(--muted); }
-#place-tabs .tab { padding: 6px 10px 7px; margin-bottom: 0; }
-@media (max-width: 760px) {
-  .tabgroup-label { flex-basis: 100%; margin-top: 6px; }
-  #place-tabs .tab { padding: 5px 8px 6px; font-size: 0.92rem; }
-}
-.hit-switch button { all: unset; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; }
-.hit-switch button:hover { color: var(--ink-2); }
-.hit-switch button[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--accent); }
-.hit-switch button:focus-visible { outline: 2px solid var(--accent); border-radius: 4px; }
-#trees .lead { margin-bottom: 14px; }
-.place-r { margin: 12px 0 4px; font-weight: 600; }
-
-/* storm */
-.maps { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
-.map h3 { font-size: 1rem; margin: 0 0 6px; }
-.map svg { max-height: 44svh; width: auto; max-width: 100%; margin: 0 auto; }
-svg { display: block; width: 100%; height: auto; overflow: visible; }
-/* the storm map zooms (its buttons): keep the counties around it inside the frame */
-#map-pred, #map-acc, #map-place, #map-hit, #map-live { overflow: hidden; }
-.county { stroke: var(--surface); stroke-width: .25; vector-effect: non-scaling-stroke; }
-#map-live .county { stroke-width: .5; }
-.county.hit { stroke: var(--ink); stroke-width: 1.3; }
-.state { vector-effect: non-scaling-stroke; }
-/* the storm: one USA map, zoom buttons over its corner */
-.storm-map { position: relative; }
-#map-pred { max-height: 62svh; width: auto; max-width: 100%; margin: 0 auto; touch-action: pan-x pan-y; cursor: grab; }
-.zoom { position: absolute; top: 6px; right: 6px; display: flex; flex-direction: column; gap: 6px; }
-.zoom button { width: 36px; height: 36px; font: 600 1.05rem/1 system-ui, sans-serif; cursor: pointer; color: var(--ink);
-  background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
-.check { display: inline-flex; align-items: center; gap: 6px; font-size: .9rem; color: var(--ink-2); cursor: pointer; }
-.check input { accent-color: var(--accent); width: 16px; height: 16px; }
-/* the app plan: cards */
-.cards6 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 8px 0 18px; }
-.cards6 div { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px;
-  font-size: .95rem; color: var(--ink-2); }
-.cards6 b { display: block; color: var(--ink); margin-bottom: 4px; }
-.status { display: inline-block; padding: 5px 12px; border-radius: 999px; font-size: .85rem; font-weight: 600;
-  background: color-mix(in srgb, var(--warm) 16%, transparent); color: var(--warm); margin: 0 0 16px; }
-.pending { color: var(--muted); }
-.state { fill: none; stroke: var(--ink-2); stroke-width: 1; pointer-events: none; }
-.controls { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 14px; }
-.play { font: 600 .9rem system-ui, sans-serif; border: 1px solid var(--line); background: var(--surface); color: var(--ink);
-  border-radius: 999px; padding: 7px 16px; cursor: pointer; }
-.scrub { flex: 1; min-width: 160px; accent-color: var(--accent); }
-.when { font-variant-numeric: tabular-nums; font-weight: 600; }
-.mlegend { display: none; align-items: center; gap: 6px; font-size: .72rem; color: var(--muted); margin-top: 4px; }
-.mlegend i { flex: 1; height: 6px; border-radius: 3px; }
-.totals { color: var(--ink-2); font-size: .95rem; font-variant-numeric: tabular-nums; }
-
-/* pipeline */
-.pipe { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 24px; }
-.sources { display: grid; gap: 10px; }
-.src { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 16px;
-  opacity: 0; transform: translateX(-24px); transition: opacity .6s, transform .6s; }
-.src b { display: block; }
-.src span { font-size: .85rem; color: var(--muted); }
-.flow { width: 90px; }
-.flow-v { display: none; }
-.flow-v path { fill: none; stroke: var(--line); stroke-width: 2; stroke-dasharray: 6 6; animation: flow 1.2s linear infinite; }
-.flow path { fill: none; stroke: var(--line); stroke-width: 2; stroke-dasharray: 6 6; animation: flow 1.2s linear infinite; }
-@keyframes flow { to { stroke-dashoffset: -24; } }
-.table-card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 28px; text-align: center;
-  opacity: 0; transform: scale(.94); transition: opacity .8s .9s, transform .8s .9s; }
-.table-card .big { font-size: clamp(2.2rem, 6vw, 3.6rem); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
-.table-card .tests { display: inline-block; margin-top: 16px; padding: 5px 12px; border-radius: 999px; font-size: .85rem;
-  font-weight: 600; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
-.played .src { opacity: 1; transform: none; }
-.played .table-card { opacity: 1; transform: none; }
-.src:nth-child(2) { transition-delay: .12s; } .src:nth-child(3) { transition-delay: .24s; }
-.src:nth-child(4) { transition-delay: .36s; } .src:nth-child(5) { transition-delay: .48s; }
-
-/* the traps: one section, a sticky panel of cards; invisible scroll stops behind it open one card each */
-.traps { display: block; max-width: none; padding: 0; min-height: 0; position: relative; }
-.traps-sticky { position: sticky; top: 0; height: 100svh; max-width: 1080px; margin: 0 auto; padding: 72px 56px 20px;
-  display: flex; flex-direction: column; justify-content: center; }
-.trap-steps { margin-top: -100svh; }
-.trap-steps div { height: 100svh; }
-.card { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); margin: 6px 0; }
-.card-head { all: unset; box-sizing: border-box; cursor: pointer; display: flex; gap: 12px; align-items: baseline;
-  width: 100%; padding: 12px 16px; font-size: 1.08rem; line-height: 1.3; }
-.card-head:focus-visible { outline: 2px solid var(--accent); border-radius: 12px; }
-.card-head .num { color: var(--muted); font-weight: 800; font-variant-numeric: tabular-nums; }
-.card:not(.open) .card-head b { color: var(--ink-2); font-weight: 600; }
-.card-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .45s ease; }
-.card.open .card-body { grid-template-rows: 1fr; }
-.card-body > .inner { overflow: hidden; padding: 0 16px; }
-.card.open .card-body > .inner { padding-bottom: 14px; }
-.card .lead { font-size: 1rem; margin-bottom: 10px; }
-.card .note { margin-top: 6px; }
-
-/* does it hold up: one chart, horizontal tabs swap what it shows */
-.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 4px 0 18px; overflow: auto hidden;
-  scrollbar-width: none; }
-.tab { all: unset; cursor: pointer; padding: 8px 14px 10px; font-weight: 600; color: var(--muted); white-space: nowrap;
-  border-bottom: 3px solid transparent; margin-bottom: -1px; }
-.tab:hover { color: var(--ink-2); }
-.tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
-.tab:focus-visible { outline: 2px solid var(--accent); border-radius: 6px; }
-.holds-lead { min-height: 4.6em; }
-.holds-panel { min-height: 340px; }             /* the tallest tab, so switching tabs doesn't move the slide */
-.key { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: .85rem; color: var(--ink-2); margin: -8px 0 8px; }
-.key span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px;
-  vertical-align: -1px; background: var(--c); }
-
-/* charts */
-.axis text { fill: var(--muted); font-size: 14px; }
-.axis path, .axis line { stroke: var(--line); }
-.gridline line { stroke: var(--grid); }
-.label { fill: var(--ink); font-size: 16px; }
-#calib .label, #alert-bars .label, #miss-bars .label, #holds-chart .label,
-#choice-chart .label, #state-chart .label { paint-order: stroke; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; }
-.label.muted { fill: var(--muted); }
-.big-label { fill: var(--ink); font-size: 18px; font-weight: 700; }
-.callout { font-weight: 600; margin: 14px 0 0; max-width: 62ch; }
-.legend text { fill: var(--muted); font-size: 12px; }
-
-/* end */
-.links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
-.btn { display: inline-block; padding: 11px 18px; border-radius: 8px; font-weight: 600; text-decoration: none;
-  border: 1px solid var(--line); color: var(--ink); background: var(--surface); }
-.btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-.next { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 8px 0 28px; }
-.next div { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; font-size: .95rem; color: var(--ink-2); }
-.next b { display: block; color: var(--ink); margin-bottom: 4px; }
-
-.tip { position: fixed; pointer-events: none; z-index: 20; background: var(--surface); color: var(--ink); border: 1px solid var(--line);
-  border-radius: 8px; padding: 7px 10px; font-size: .85rem; box-shadow: 0 6px 20px rgba(0,0,0,.12); opacity: 0; transition: opacity .12s; }
-.tip b, .tip strong { display: block; }
-
-@media (max-width: 760px) {
-  .live { grid-template-columns: 1fr; gap: 16px; }
-  #map-live { max-height: 46svh; }
-  body { font-size: 16px; }
-  h1, h2 { font-size: clamp(1.55rem, 7vw, 2rem); margin-bottom: 10px; }
-  .lead { font-size: .98rem; margin-bottom: 14px; }
-  .kicker { margin-bottom: 6px; }
-  .maps { grid-template-columns: 1fr 1fr; gap: 10px; }
-  .map svg { max-height: none; }
-  #trees .map svg { max-height: none; }
-  .map h3 { font-size: .8rem; line-height: 1.25; margin-bottom: 4px; min-height: 2.5em; }
-  .map .legend { display: none; }
-  .mlegend { display: flex; }
-  .next { gap: 8px; margin-bottom: 16px; }
-  .next div { font-size: .88rem; padding: 10px 12px; }
-  .controls { margin-top: 8px; gap: 8px 12px; }
-  .totals { font-size: .85rem; }
-  .src { padding: 8px 14px; }
-  .table-card { padding: 18px; }
-  .next { grid-template-columns: 1fr; }
-  .cards6 { grid-template-columns: 1fr; gap: 8px; }
-  .cards6 div { font-size: .88rem; padding: 10px 12px; }
-  .pipe { grid-template-columns: 1fr 50px; gap: 0; }   /* boxes, then a trunk down their right side into the card */
-  .flow { display: none; }
-  .flow-v { display: block; width: 50px; height: 100%; overflow: visible; }
-  .table-card { grid-column: 1 / -1; margin-top: 18px; padding: 14px; }
-  .table-card .big { font-size: 2rem; }
-  .table-card .tests { margin-top: 8px; }
-  .dots { display: none; }
-  .slide { padding: 72px 16px 40px; }
-  .traps { padding: 0; }
-  .traps-sticky { padding: 60px 12px 12px; }
-  .card-head { font-size: .95rem; padding: 10px 12px; }
-  .card .lead { font-size: .9rem; }
-  .card .note { display: none; }
-}
-@media (max-width: 480px) {       /* keep the top bar on one line on phones */
-  .bar { padding: 12px; font-size: .78rem; }
-  .bar-right { gap: 6px; }
-  .bar a { white-space: nowrap; }
-  .bar .home { display: none; }                         /* "← Live forecast" is the way home on phones */
-  .bar a[data-t="nav.portfolio"], .bar a[data-t="nav.code_on_github"] { display: none; }   /* still linked at the end of the page */
-}
-@media (prefers-reduced-motion: reduce) {
-  .src, .table-card, .card-body { transition: none; }
-  .flow path, .flow-v path { animation: none; }
-}
-</style>
+<script>try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<link rel="stylesheet" href="usa/usa.css">
 <script data-goatcounter="https://ugonunes.goatcounter.com/count"
         async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
-<div class="progress" aria-hidden="true"></div>
-<nav class="bar">
-  <a class="home" href="usa/" data-t="nav.home"></a>
-  <span class="bar-right">
-    <a href="usa/" data-t="nav.app"></a>
-    <a href="https://ugobruzadin.github.io/portfolio/" data-t="nav.portfolio"></a>
-    <a href="https://github.com/UgoBruzadin/storm-outage-risk" data-t="nav.code_on_github"></a>
-    <a href="writeup/" data-t="nav.writeup"></a>
-    <button class="theme" type="button"></button>
-  </span>
-</nav>
-<nav class="dots" aria-label="Sections"></nav>
-<div class="tip" role="status"></div>
+<header class="bar">
+  <a class="home" href="./">Storm Outage Risk</a>
+  <nav>
+    <a href="./" aria-current="page">Live</a>
+    <a href="track-record.html">Track record</a>
+    <a href="replays.html">Storm replays</a>
+    <a href="how-it-works.html">How it works</a>
+    <a href="about.html">About</a>
+  </nav>
+  <button class="theme" type="button" aria-label="Switch light or dark mode"></button>
+</header>
 
 <main>
-<section class="slide" id="storm">
-  <p class="kicker" data-t="storm.kicker"></p>
-  <h1 data-t="storm.title"></h1>
-  <p class="lead" id="storm-lead"></p>
-  <div class="storm-map">
-    <svg id="map-pred" role="img"></svg>
-    <div class="zoom">
-      <button type="button" data-zoom="in">+</button>
-      <button type="button" data-zoom="out">−</button>
-      <button type="button" data-zoom="reset">⤢</button>
+  <section>
+    <p class="kicker">Every county in the lower 48 · updated every hour</p>
+    <h1>Will the power go out?</h1>
+    <p class="lead">The chance that a storm knocks out power to at least 5% of a county's customers in the next few
+      hours, from the latest HRRR weather runs, official warnings, and what each county's grid, trees and soil have
+      done in past storms.</p>
+    <div class="search">
+      <input id="q" type="search" placeholder="Your county or ZIP code" autocomplete="off" aria-label="Find a county or ZIP code">
     </div>
-  </div>
-  <div class="controls">
-    <button class="play" type="button" data-t="storm.play"></button>
-    <input class="scrub" type="range" min="0" value="0" step="1" aria-label="Hour of the storm">
-    <span class="when"></span>
-    <label class="check"><input type="checkbox" id="storm-actual" checked> <span data-t="storm.actual"></span></label>
-  </div>
-  <p class="totals" id="storm-totals"></p>
-  <p class="note"><span data-t="storm.display"></span> <span data-t="storm.zoom_hint"></span></p>
-</section>
+    <p class="banner" id="banner" hidden></p>
 
-<section class="slide" id="value">
-  <p class="kicker" data-t="value.kicker"></p>
-  <h2 id="value-title"></h2>
-  <p class="lead" data-t="value.lead"></p>
-  <svg id="value-chart" role="img" aria-label="Net value in 2025 of staging repair crews on each forecast, lower 48, with 95% ranges"></svg>
-  <p class="callout" id="value-versus"></p>
-  <p class="note" id="value-note"></p>
-</section>
-
-<section class="slide" id="data">
-  <p class="kicker" data-t="data.kicker"></p>
-  <h2 data-t="data.title"></h2>
-  <p class="lead" id="data-lead"></p>
-  <div class="pipe">
-    <div class="sources"></div>
-    <svg class="flow" viewBox="0 0 90 250" aria-hidden="true">
-      <path d="M0 25 C45 25 45 125 90 125"/><path d="M0 75 C45 75 45 125 90 125"/><path d="M0 125 L90 125"/>
-      <path d="M0 175 C45 175 45 125 90 125"/><path d="M0 225 C45 225 45 125 90 125"/>
-    </svg>
-    <!-- phones: each source's line runs right, then down a shared trunk into the card below -->
-    <svg class="flow-v" aria-hidden="true"></svg>
-    <div class="table-card">
-      <div class="big" id="periods">0</div>
-      <div data-t="data.unit"></div>
-      <div class="tests" id="tests"></div>
-    </div>
-  </div>
-</section>
-
-<section class="slide traps" id="traps">
-  <div class="traps-sticky">
-    <p class="kicker" data-t="traps.kicker"></p>
-    <h2 data-t="traps.title"></h2>
-    <div class="cards">
-      <article class="card open">
-        <button class="card-head" type="button" aria-expanded="true"><span class="num">1</span>
-          <b data-t="traps.gaps.title"></b></button>
-        <div class="card-body"><div class="inner" id="gaps">
-          <p class="lead" data-t="traps.gaps.lead"></p>
-          <svg id="heartbeat" role="img" aria-label="Snapshots recorded per six hours, 21 to 27 May 2024, with a drop on 24 May"></svg>
-        </div></div>
-      </article>
-      <article class="card">
-        <button class="card-head" type="button" aria-expanded="false"><span class="num">2</span>
-          <b data-t="traps.persist.title"></b></button>
-        <div class="card-body"><div class="inner" id="persist">
-          <p class="lead" id="persist-lead"></p>
-          <svg id="persistence" role="img" aria-label="Score on every period versus on new outages only"></svg>
-          <p class="note" data-t="traps.persist.note"></p>
-        </div></div>
-      </article>
-      <article class="card">
-        <button class="card-head" type="button" aria-expanded="false"><span class="num">3</span>
-          <b data-t="traps.peek.title"></b></button>
-        <div class="card-body"><div class="inner" id="peek">
-          <p class="lead" id="peek-lead"></p>
-          <svg id="timeline" role="img" aria-label="What each version of the model knows, relative to the decision and the six hours it predicts"></svg>
-        </div></div>
-      </article>
-    </div>
-  </div>
-  <div class="trap-steps" aria-hidden="true"><div></div><div></div><div></div></div>
-</section>
-
-<section class="slide" id="ladder">
-  <p class="kicker" data-t="ladder.kicker"></p>
-  <h2 id="ladder-title"></h2>
-  <svg id="ladder-chart" role="img" aria-label="Each version's score as a multiple of warnings and outlook alone, with 95% ranges, for each version"></svg>
-    <p class="note" id="ladder-previous"></p>
-  <p class="note" id="ladder-note"></p>
-</section>
-
-<section class="slide" id="choices">
-  <p class="kicker" data-t="choices.kicker"></p>
-  <h2 data-t="choices.title"></h2>
-  <p class="lead" id="choices-base"></p>
-  <p class="lead" id="choices-lead"></p>
-  <div class="key" id="choices-key"></div>
-  <svg id="choice-chart" role="img" aria-label="Gain on 2024 from each change to the model, with 95% ranges, kept or not"></svg>
-  <p class="note" data-t="choices.rule"></p>
-  <p class="note" id="choices-test"></p>
-</section>
-
-<section class="slide" id="alerts">
-  <p class="kicker" data-t="alerts.kicker"></p>
-  <h2 id="alerts-title"></h2>
-  <p class="lead" id="alerts-lead"></p>
-  <div class="key" id="alerts-key"></div>
-  <svg id="alert-bars" role="img" aria-label="Share of new outages caught and share of alerts followed by an outage, the model against warnings and outlook"></svg>
-  <p class="callout" data-t="alerts.callout"></p>
-  <p class="note" id="alerts-note"></p>
-</section>
-
-<section class="slide" id="misses">
-  <p class="kicker" data-t="misses.kicker"></p>
-  <h2 id="misses-title"></h2>
-  <p class="lead" id="misses-lead"></p>
-  <div class="key" id="misses-key"></div>
-  <svg id="miss-bars" role="img" aria-label="Share of each kind of new outage caught, the model against warnings and outlook"></svg>
-  <p class="note" data-t="misses.note"></p>
-</section>
-
-<section class="slide" id="ranges">
-  <p class="kicker" data-t="ranges.kicker"></p>
-  <h2 id="ranges-title"></h2>
-  <p class="lead" id="ranges-lead"></p>
-  <div class="key" id="ranges-key"></div>
-  <svg id="calib" role="img" aria-label="For each group of predictions, what the model said against how often an outage followed"></svg>
-  <p class="note" data-t="ranges.note"></p>
-</section>
-
-<section class="slide" id="states">
-  <p class="kicker" data-t="states.kicker"></p>
-  <h2 id="states-title"></h2>
-  <p class="lead" id="states-lead"></p>
-  <svg id="state-chart" role="img" aria-label="Each state's ratio to warnings and outlook, with 95% ranges"></svg>
-  <p class="note" id="states-note"></p>
-</section>
-
-<section class="slide" id="where">
-  <p class="kicker" data-t="where.kicker"></p>
-  <h2 data-t="where.title"></h2>
-  <p class="lead" id="where-lead"></p>
-  <svg id="map-acc" role="img" aria-label="Share of each county's new outages caught by the model"></svg>
-</section>
-
-<section class="slide" id="holds">
-  <p class="kicker" data-t="holds.kicker"></p>
-  <h2 data-t="holds.title"></h2>
-  <div class="tabs" role="tablist" id="holds-tabs"></div>
-  <p class="lead holds-lead" id="holds-lead"></p>
-  <div class="holds-panel">
-    <div class="key" id="holds-key"></div>
-    <svg id="holds-chart" role="img" aria-label="How the model compares with the official forecasts in other years, kinds of storm and unseen counties"></svg>
-    <p class="note" id="holds-note"></p>
-  </div>
-</section>
-
-<section class="slide" id="trees">
-  <p class="kicker" data-t="trees.kicker"></p>
-  <h2 data-t="trees.title"></h2>
-  <p class="lead" id="trees-lead"></p>
-  <div class="tabs" role="tablist" id="place-tabs"></div>
-  <div class="maps">
-    <div class="map"><h3 id="place-title"></h3><svg id="map-place" viewBox="0 0 460 345" role="img"></svg></div>
-    <div class="map"><h3 class="hit-switch" id="hit-switch"></h3><svg id="map-hit" viewBox="0 0 460 345" role="img"></svg></div>
-  </div>
-  <p class="place-r" id="place-r"></p>
-  <p class="note" id="trees-note"></p>
-</section>
-
-<section class="slide" id="live">
-  <p class="kicker"><span class="beta" data-t="live.beta"></span> <span id="live-kicker"></span></p>
-  <h2 data-t="live.title"></h2>
-  <p class="lead" id="live-lead"></p>
-  <div class="live">
-    <div class="live-map">
-      <svg id="map-live" viewBox="0 0 460 410" role="img"></svg>
-      <div class="controls" style="display: none">
-        <button class="play" type="button" data-t="storm.play"></button>
-        <input class="scrub" type="range" min="0" max="0" value="0" step="1" aria-label="Hour of the forecast">
-        <span class="when"></span>
+    <div class="live">
+      <div>
+        <svg class="map" id="map" role="img" aria-label="Map of every county's chance of a new power outage in the next hours"></svg>
+        <div class="legend" id="legend"></div>
+        <div class="player" id="player" hidden>
+          <button class="btn" id="play" type="button">▶ Play</button>
+          <input type="range" id="t" min="0" max="0" value="0" aria-label="Which forecast">
+          <span class="clock" id="clock"></span>
+        </div>
+        <p class="note" id="past-note" hidden></p>
+        <p class="note">Click a county for its forecast. Zoom with two fingers, or Ctrl + scroll. The window is the 6
+          hours starting 2 hours after the forecast hour.</p>
       </div>
-      <p class="note" id="live-saved"></p>
+      <aside class="card" id="card">
+        <p class="kicker" id="top-title">Highest chances now</p>
+        <ul class="top" id="top"></ul>
+        <p class="note" id="count"></p>
+      </aside>
     </div>
-    <div class="live-side">
-      <h3 data-t="live.top"></h3>
-      <ol id="live-top"></ol>
-      <div class="live-key" id="live-key"></div>
-      <p class="note" id="live-status"></p>
-      <p class="note disclaimer" data-t="live.disclaimer"></p>
-      <p class="note" data-t="live.model"></p>
-      <p class="note" id="live-usa"></p>
-      <a class="live-repo" href="https://huggingface.co/datasets/UgoNunes/storm-outage-live/tree/main" data-t="live.repo"></a>
-    </div>
-  </div>
-</section>
+  </section>
 
-<section class="slide" id="end">
-  <p class="kicker" data-t="end.kicker"></p>
-  <h2 data-t="end.title"></h2>
-  <div class="next"></div>
-  <div class="links">
-    <a class="btn primary" href="usa/" data-t="end.app"></a>
-    <a class="btn" href="https://storm-outage-risk.streamlit.app" data-t="end.dashboard"></a>
-    <a class="btn" href="writeup/" data-t="end.writeup"></a>
-    <a class="btn" href="https://github.com/UgoBruzadin/storm-outage-risk" data-t="end.code"></a>
-    <a class="btn" href="https://ugobruzadin.github.io/portfolio/" data-t="end.portfolio"></a>
-  </div>
-  <p class="note" data-t="end.credits"></p>
-</section>
+  <section id="alerts-now">
+    <h2 id="up-title">Alerts up now</h2>
+    <p class="lead" id="up-lead"></p>
+    <div class="scroll"><table id="up-states" hidden><thead><tr><th>State</th><th class="n">High</th><th class="n">Elevated</th><th>Counties</th></tr></thead><tbody></tbody></table></div>
+    <p class="note">An alert goes out once per storm, when a county reaches a level, and again if it reaches a higher
+      one. Each county page has an RSS feed of its alerts. The same map is drawn as an
+      <a id="up-img" href="#">image</a> after every forecast, at a link that doesn't change, if you want to share or
+      embed it.</p>
+  </section>
+
+  <section id="how-good">
+    <h2>How good is it?</h2>
+    <p class="lead" id="pitch">I tested it on 2025, a year it never trained on. Two hours ahead, its ranking of which
+      counties would get a new outage scored 4.7 times as high as National Weather Service warnings plus Storm
+      Prediction Center outlooks (PR-AUC, 95% range 4.2 to 5.3). This is the alert rule the map uses, replayed on
+      2025:</p>
+    <div class="tiles" id="tiles"></div>
+    <p class="prose">The <a href="track-record.html">track record</a> has every alert by month and by state, and the blind test: a
+      Missouri and Illinois model I froze on November 1, 2026. Its forecasts are saved before the weather happens and
+      will be graded when the official 2026 outage records come out. <a href="how-it-works.html">How it works</a>
+      covers the data, the model, and three mistakes that made early versions look better than they were.</p>
+  </section>
+
+  <p class="disclaimer">Experimental research forecast. Not from your utility or the National Weather Service: don't
+    use it for safety decisions. Outage history: EAGLE-I (Oak Ridge National Laboratory). Weather: NOAA HRRR, NWS
+    warnings, SPC outlooks (via Iowa Environmental Mesonet).</p>
+<footer class="foot">
+  <p>Built by <a href="about.html">Ugo Bruzadin Nunes</a>. The code is on <a href="https://github.com/UgoBruzadin/storm-outage-risk">GitHub</a>, and every forecast is saved on <a href="https://huggingface.co/datasets/UgoNunes/storm-outage-live">Hugging Face</a>.</p>
+</footer>
 </main>
 
-<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/js-yaml@4.1.0/dist/js-yaml.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="usa/usa.js"></script>
 <script>
-const REDUCE = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-const isDark = () => document.documentElement.dataset.theme === "dark" ||
-  (document.documentElement.dataset.theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
-// sequential ramps: near zero recedes toward the surface in both themes
-const RAMPS = {
-  light: { blue: ["#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"],
-           orange: ["#fde0d2", "#f8b998", "#f2925f", "#eb6834", "#c84f1f", "#9c3c16", "#6e2a0f"],
-           green: ["#d3f2e4", "#a3e0c6", "#6bcba4", "#1baf7a", "#158f63", "#0f6e4c", "#094d35"],
-           purple: ["#e6ddfa", "#cbb8f4", "#ae93ec", "#8f6de2", "#7350c4", "#583b9c", "#3d2870"],
-           magenta: ["#fad9e8", "#f4b0cf", "#ea83b3", "#db5494", "#b93a77", "#912b5c", "#661d40"] },
-  dark: { blue: ["#1f2b3a", "#1c3a63", "#184f95", "#256abf", "#3987e5", "#6da7ec", "#b7d3f6"],
-          orange: ["#33231d", "#5c2a14", "#8a3a18", "#c84f1f", "#eb6834", "#f2925f", "#fbd2bf"],
-          green: ["#1b2b25", "#173f32", "#135a45", "#1a7c5d", "#1baf7a", "#6bcba4", "#c0ebd8"],
-          purple: ["#261f38", "#352a59", "#4a3883", "#6247ad", "#8f6de2", "#ae93ec", "#dccff8"],
-          magenta: ["#33202a", "#55243c", "#7d2c55", "#ab3a73", "#db5494", "#ea83b3", "#f8cfe2"] },
-};
-const ramp = name => RAMPS[isDark() ? "dark" : "light"][name];
-const fmt = d3.format(",");
-const pct = d3.format(".0%");
-const pct1 = d3.format(".1%");
-const signed = v => (v > 0 ? "+" : "−") + Math.abs(v).toFixed(2);
-const ABBR = { Alabama: "AL", Arizona: "AZ", Arkansas: "AR", California: "CA", Colorado: "CO", Connecticut: "CT",
-  Delaware: "DE", "District of Columbia": "DC", Florida: "FL", Georgia: "GA", Idaho: "ID", Illinois: "IL", Indiana: "IN",
-  Iowa: "IA", Kansas: "KS", Kentucky: "KY", Louisiana: "LA", Maine: "ME", Maryland: "MD", Massachusetts: "MA",
-  Michigan: "MI", Minnesota: "MN", Mississippi: "MS", Missouri: "MO", Montana: "MT", Nebraska: "NE", Nevada: "NV",
-  "New Hampshire": "NH", "New Jersey": "NJ", "New Mexico": "NM", "New York": "NY", "North Carolina": "NC",
-  "North Dakota": "ND", Ohio: "OH", Oklahoma: "OK", Oregon: "OR", Pennsylvania: "PA", "Rhode Island": "RI",
-  "South Carolina": "SC", "South Dakota": "SD", Tennessee: "TN", Texas: "TX", Utah: "UT", Vermont: "VT", Virginia: "VA",
-  Washington: "WA", "West Virginia": "WV", Wisconsin: "WI", Wyoming: "WY" };
-const stateAbbr = s => ABBR[s] || s;
-const LIVE_STATES = ["Missouri", "Illinois"];          // the frozen blind test (storm-outage-live, live-v1.1)
-// a number story.json doesn't have yet (file missing, or the pipeline hasn't refreshed it) shows as "[pending]"
-const pending = () => `<span class="pending">${Tp("common.pending")}</span>`;
-const have = v => v != null && Number.isFinite(+v);
-const or = (v, f) => (have(v) ? f(v) : pending());
-const signedPct = v => (v >= 0 ? "+" : "−") + Math.abs(v * 100).toFixed(1) + "%";
+"use strict";
+(async () => {
+  USA.theme(document.querySelector(".theme"));
+  const [map, info, L, rec] = await Promise.all([USA.data("map.json"), USA.data("counties.json"), USA.live(),
+    USA.data("record.json").catch(() => null)]);
+  const C = info.counties;
+  USA.banner(document.getElementById("banner"), L);
 
-// every word on the page lives in text.yaml: T(key, {name: value}) fills {name} placeholders and turns
-// **bold** / *italics* into HTML; Tp gives plain text, for SVG labels
-let TEXT = {};
-const escapeHtml = v => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const inline = v => escapeHtml(v).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\*(.+?)\*/g, "<em>$1</em>");
-function T(key, vars = {}) {
-  const raw = key.split(".").reduce((o, k) => (o == null ? undefined : o[k]), TEXT);
-  if (raw == null) { console.warn("text.yaml has no", key); return key; }
-  return inline(raw).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
-}
-function Tp(key, vars) { const d = document.createElement("div"); d.innerHTML = T(key, vars); return d.textContent; }
-// phones: each source box sends its own line right, down its own lane (top box outermost, so no line crosses
-// another), and the lanes sweep together in curves of different widths into the card below
-function verticalFlow() {
-  const svg = document.querySelector(".flow-v"), box = document.querySelector(".sources");
-  if (!svg || getComputedStyle(svg).display === "none") return;
-  const top = box.getBoundingClientRect().top, h = Math.round(box.getBoundingClientRect().height);
-  const n = box.children.length, gap = 18, end = h + gap, mid = 26, r = 6;      // gap: space above the card
-  svg.setAttribute("viewBox", `0 0 50 ${end}`);
-  svg.innerHTML = [...box.children].map((b, i) => {
-    const rect = b.getBoundingClientRect(), y = Math.round(rect.top - top + rect.height / 2);
-    const lane = 9 + (n - 1 - i) * 8;                         // x of this line's lane: top box furthest right
-    const bend = end - 16 - (n - 1 - i) * 10;                 // where it starts curving in: outer lanes earlier
-    return `<path d="M0 ${y} H${lane - r} Q${lane} ${y} ${lane} ${y + r} V${bend} ` +
-           `C${lane} ${end - 4} ${mid} ${end - 8} ${mid} ${end}"/>`;
-  }).join("");
-}
-addEventListener("resize", verticalFlow);
+  const m = USA.drawMap(document.getElementById("map"), map);
+  let F = L, picked = null;                     // the forecast on screen (the newest, or one from the slider)
+  const paint = () => m.counties.style("fill", f => USA.fill(F.byId.has(f.id) ? F.byId.get(f.id).p : null, F.levels));
+  paint();
+  document.getElementById("legend").innerHTML = USA.legendItems(L.levels)
+    .map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join("");
 
-function applyText() {
-  document.querySelectorAll("[data-t]").forEach(el => { el.innerHTML = T(el.dataset.t); });
-  document.querySelector(".sources").innerHTML = TEXT.data.sources
-    .map(d => `<div class="src"><b>${inline(d.what)}</b><span>${inline(d.from)}</span></div>`).join("");
-  verticalFlow();
-  document.querySelector(".next").innerHTML = TEXT.end.next
-    .map(d => `<div><b>${inline(d.title)}</b>${inline(d.text)}</div>`).join("");
-}
-const tip = document.querySelector(".tip");
-function showTip(event, html) {
-  tip.innerHTML = html; tip.style.opacity = 1;
-  const x = Math.min(event.clientX + 14, innerWidth - tip.offsetWidth - 8);
-  tip.style.left = x + "px"; tip.style.top = (event.clientY + 14) + "px";
-}
-const hideTip = () => { tip.style.opacity = 0; };
-// run fn once, when el first scrolls into view (at once with reduced motion)
-function onEnter(el, fn) {
-  if (REDUCE) { fn(); return; }
-  // fires once the screen's top passes the middle of the display, however tall the screen is
-  const io = new IntersectionObserver(entries => entries.forEach(e => {
-    if (e.isIntersecting) { io.disconnect(); fn(); }
-  }), { rootMargin: "0px 0px -45% 0px", threshold: 0 });
-  io.observe(el);
-}
-const repaint = [];
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => repaint.forEach(f => f()));
-// the theme button: remembers the choice (the script in <head> applies it before the page paints)
-function themeButton() {
-  const button = document.querySelector(".theme");
-  const label = () => {
-    button.textContent = isDark() ? "☀\uFE0E" : "☾\uFE0E";
-    button.title = Tp(isDark() ? "nav.to_light" : "nav.to_dark");
-    button.setAttribute("aria-label", button.title);
-  };
-  button.addEventListener("click", () => {
-    const theme = isDark() ? "light" : "dark";
-    document.documentElement.dataset.theme = theme;
-    try { localStorage.setItem("theme", theme); } catch (e) {}
-    repaint.forEach(f => f());
-  });
-  label(); repaint.push(label);
-}
+  const tip = USA.tip();
+  m.counties.on("pointermove", (e, f) => {
+    const c = C[f.id], v = F.byId.get(f.id);
+    if (!c) return tip.hide();
+    tip.show(e, `<b>${USA.esc(c.n)}, ${c.s}</b><br>${v ? USA.pct(v.p) : "no forecast"}`);
+  }).on("pointerleave", () => tip.hide()).on("click", (e, f) => C[f.id] && show(f.id));
 
-// navigation: progress bar and section dots
-const slides = [...document.querySelectorAll(".slide")];
-const dots = document.querySelector(".dots");
-function buildDots() {           // each section's name in the side dots: <section id>.menu in text.yaml
-  slides.forEach(s => {
-    const a = document.createElement("a"); a.href = "#" + s.id; a.setAttribute("aria-label", Tp(`${s.id}.menu`));
-    a.title = Tp(`${s.id}.menu`); dots.append(a);
-  });
-}
-const spy = new IntersectionObserver(entries => entries.forEach(e => {
-  const id = e.target.closest(".slide").id;
-  if (e.isIntersecting) dots.querySelectorAll("a").forEach(a => a.classList.toggle("on", a.hash === "#" + id));
-}), { threshold: 0.5 });
-slides.forEach(s => spy.observe(s.classList.contains("traps") ? s.querySelector(".traps-sticky") : s));
+  const cardEl = document.getElementById("card");
+  const listHtml = cardEl.innerHTML;
+  function show(id, zoom) {
+    picked = id;
+    m.select(id);
+    if (zoom) m.zoomTo(id);
+    cardEl.innerHTML = USA.card(id, C[id], F) +
+      `<p class="note"><a href="#" id="back">← Highest chances</a></p>`;
+    document.getElementById("back").onclick = e => { e.preventDefault(); picked = null; m.select(null); m.reset(); list(); history.replaceState(null, "", location.pathname); };
+    history.replaceState(null, "", `?county=${encodeURIComponent(id)}`);
+  }
+  function list() {
+    cardEl.innerHTML = listHtml;
+    document.getElementById("top-title").textContent = F.past ? "Highest chances in this forecast" : "Highest chances now";
+    const reliable = F.latest.counties.filter(([id]) => C[id] && !C[id].unreliable).sort((a, b) => b[1] - a[1]);
+    document.getElementById("top").innerHTML = reliable.slice(0, 10).map(([id, p]) => {
+      const lv = USA.levelOf(p, L.levels);
+      return `<li data-id="${id}"><span>${USA.esc(C[id].n)}, ${C[id].s}</span><b>${USA.pct(p)}${lv ? ` · ${lv.name}` : ""}</b></li>`;
+    }).join("");
+    document.querySelectorAll("#top li").forEach(li => li.onclick = () => show(li.dataset.id, true));
+    const n = L.levels.map(lv => F.latest.counties.filter(([id, p]) => p >= lv.chance && C[id] && !C[id].unreliable).length);
+    const flagged = Object.values(C).filter(c => c.unreliable).length;
+    document.getElementById("count").innerHTML =
+      `${n[0]} ${n[0] === 1 ? "county" : "counties"} at ${L.levels[0].name} or above, ${n[1]} at ${L.levels[1].name}. ` +
+      `Forecast for ${USA.windowText(F.latest, "America/Chicago")}${F.sample ? "" : `, made ${USA.ago(F.latest.generated_at)}`}. ` +
+      `Not listed: ${flagged} counties whose outage record is unreliable (shown on their county page).`;
+  }
+  list();
+  USA.search(document.getElementById("q"), C, id => show(id, true));
+  const pre = new URLSearchParams(location.search).get("county");
+  if (pre && C[pre]) show(pre, true);
 
-// the traps: each invisible scroll stop opens one card; a card's title jumps to its stop
-const trapCards = [...document.querySelectorAll("#traps .card")];
-const trapStops = [...document.querySelectorAll("#traps .trap-steps div")];
-function openCard(i) {
-  trapCards.forEach((c, k) => {
-    const on = k === i;
-    if (on && !c.classList.contains("open")) {
-      c.classList.add("open");
-      setTimeout(() => c.dispatchEvent(new Event("opened")), REDUCE ? 0 : 350);
-    } else if (!on) c.classList.remove("open");
-    c.querySelector(".card-head").setAttribute("aria-expanded", on);
-  });
-}
-// the open card is the one whose stop holds the middle of the screen
-function syncCards() {
-  const mid = innerHeight / 2;
-  const i = trapStops.findIndex(d => { const r = d.getBoundingClientRect(); return r.top <= mid && r.bottom > mid; });
-  if (i >= 0) openCard(i);
-}
-addEventListener("scroll", syncCards, { passive: true });
-trapCards.forEach((c, i) => c.querySelector(".card-head").addEventListener("click", () => {
-  openCard(i);
-  trapStops[i].scrollIntoView({ behavior: REDUCE ? "auto" : "smooth" });
-}));
-// run a card's animation once the traps are on screen and that card is open
-function whenShown(sel, fn) {
-  const card = document.querySelector(sel).closest(".card");
-  onEnter(document.querySelector("#traps .traps-sticky"), () => {
-    if (card.classList.contains("open")) fn();
-    else card.addEventListener("opened", fn, { once: true });
-  });
-}
-const progress = document.querySelector(".progress");
-addEventListener("scroll", () => {
-  const h = document.documentElement;
-  progress.style.width = (100 * h.scrollTop / (h.scrollHeight - h.clientHeight)) + "%";
-}, { passive: true });
-
-// a chart's drawing width: its container's, at least 320
-const widthOf = sel => Math.max(320, Math.round(document.querySelector(sel).getBoundingClientRect().width || 900));
-const ratioText = d => `${d.ratio.toFixed(1)}× (${d.ratio_lo.toFixed(1)}–${d.ratio_hi.toFixed(1)}×)`;
-
-Promise.all([
-  d3.json("data/story.json?v=2026-11-25-usa"),       // bump the version with every new story.json
-  fetch("text.yaml", { cache: "no-cache" }).then(r => r.text()).then(t => jsyaml.load(t)),
-]).then(([data, text]) => {
-  TEXT = text;
-  themeButton();
-  applyText();
-  buildDots();
-  const features = data.counties.map(c => ({ type: "Feature", id: c.id, properties: c, geometry: c.geometry }));
-  const states = data.states.map(s => ({ type: "Feature", properties: s, geometry: s.geometry }));
-  const fc = { type: "FeatureCollection", features };
-  liveNow(data, features, states);
-  storm(data, features, states, fc);
-  pipeline(data);
-  // charts drawn at their real width (text stays legible on phones); redrawn, finished, on resize
-  const charts = [
-    ["#value-chart", () => valueChart(data)],
-    ["#heartbeat", animate => heartbeat(data, animate)],
-    ["#persistence", animate => persistence(data, animate)],
-    ["#timeline", animate => timeline(data, animate)],
-    ["#ladder-chart", animate => ladder(data, animate)],
-    ["#choice-chart", animate => choices(data, animate)],
-    ["#state-chart", animate => statesChart(data, animate)],
-    ["#alert-bars", animate => alerts(data, animate)],
-    ["#miss-bars", animate => misses(data, animate)],
-    ["#calib", animate => calibration(data, animate)],
-    ["#map-acc", animate => accuracy(data, features, states, fc, animate)],
-    ["#holds-chart", animate => holdsUp(data, animate)],
-    ["#map-place", animate => trees(data, features, states, fc, animate)],
-  ];
-  // motion only where it carries meaning: the storm replay, the data pipeline and the maps; the rest draw finished
-  const ANIMATED = new Set(["#map-acc", "#map-place"]);
-  charts.forEach(([sel, draw]) => draw(ANIMATED.has(sel)));
-  const redraw = () => charts.forEach(([sel, draw]) => { d3.select(sel).selectAll("*").remove(); draw(false); });
-  let lastWidth = innerWidth;
-  addEventListener("resize", () => {
-    if (Math.abs(innerWidth - lastWidth) < 40) return;
-    lastWidth = innerWidth;
-    redraw();
-  });
-});
-
-function countyMap(svg, features, states, fc, width, height) {
-  // Albers equal-area for the lower 48 (fitted to whichever counties are passed: the country, or MO + IL live)
-  const projection = d3.geoConicEqualArea().parallels([29.5, 45.5]).rotate([96, 0]).fitSize([width, height], fc);
-  const path = d3.geoPath(projection);
-  const g = svg.append("g");
-  const counties = g.selectAll("path.county").data(features).join("path").attr("class", "county").attr("d", path);
-  g.selectAll("path.state").data(states).join("path").attr("class", "state").attr("d", path);
-  return counties;
-}
-
-function hatch(svg, id) {
-  const p = svg.append("defs").append("pattern").attr("id", id).attr("width", 6).attr("height", 6)
-    .attr("patternUnits", "userSpaceOnUse").attr("patternTransform", "rotate(45)");
-  p.append("rect").attr("width", 6).attr("height", 6).attr("fill", "var(--idle)");
-  p.append("line").attr("y2", 6).attr("stroke", "var(--other)").attr("stroke-width", 1.5);
-}
-
-function legend(svg, x, y, w, colors, domain, ticks, format, title) {
-  const id = "g" + Math.random().toString(36).slice(2);
-  const grad = svg.append("defs").append("linearGradient").attr("id", id);
-  const g = svg.append("g").attr("class", "legend").attr("transform", `translate(${x},${y})`);
-  const draw = () => {
-    grad.selectAll("stop").data(colors()).join("stop")
-      .attr("offset", (d, i, all) => i / (all.length - 1)).attr("stop-color", d => d);
-  };
-  draw(); repaint.push(draw);
-  g.append("rect").attr("width", w).attr("height", 8).attr("rx", 2).attr("fill", `url(#${id})`);
-  const s = d3.scaleLinear().domain(domain).range([0, w]);
-  g.selectAll("text.t").data(ticks).join("text").attr("class", "t").attr("x", d => s(d)).attr("y", 22)
-    .attr("text-anchor", "middle").text(format);
-  g.append("text").attr("x", 0).attr("y", -6).text(title);
-}
-
-// the live forecast from the storm-outage-live dataset on Hugging Face, refreshed hourly by the job on the PC: latest.json, and hours/ (with its index.json) for the time slider
-const LIVE = "https://huggingface.co/datasets/UgoNunes/storm-outage-live/resolve/main";
-const PAST_HOURS = 23;                                   // the slider: the newest forecast and up to 23 saved before it
-function liveNow(data, allFeatures, allStates) {
-  const features = allFeatures.filter(f => LIVE_STATES.includes(f.properties.state));
-  const states = allStates.filter(s => LIVE_STATES.includes(s.properties.name));
-  const fc = { type: "FeatureCollection", features };
-  const u = data.live_usa || {};
-  document.querySelector("#live-usa").innerHTML = T("live.usa", { ratio: or(u.ratio, v => v.toFixed(1)),
-    lo: or(u.ratio_lo, v => v.toFixed(1)), hi: or(u.ratio_hi, v => v.toFixed(1)), keeps: or(u.keeps, pct) });
-  const svg = d3.select("#map-live").attr("aria-label", Tp("live.map_label"));
-  const counties = countyMap(svg, features, states, fc, 460, 410);
-  counties.attr("fill", "var(--idle)");
-  const status = document.querySelector("#live-status");
-  const names = new Map(features.map(f => [f.id, f.properties.name]));
-  const clock = (t, opts) => new Date(t).toLocaleString("en-US", { timeZone: "America/Chicago", ...opts });
-  d3.json(`${LIVE}/latest.json`).then(latest => {
-    const level = latest.alert_level, steps = [0.005, 0.01, 0.02, 0.05];
-    const color = p => (p >= level ? ramp("blue")[6] : p < steps[0] ? "var(--idle)"
-      : ramp("blue")[1 + d3.bisectRight(steps, p) - 1]);
-    const scrub = document.querySelector("#live .scrub"), button = document.querySelector("#live .play");
-    let frames = [latest], i = 0, timer = null, byId = new Map();
-    function show(k) {
-      i = k;
-      const d = frames[k];
-      byId = new Map(d.counties.map(([id, p, low, high, alert]) => [id, { p, low, high, alert }]));
-      counties.attr("fill", f => (byId.has(f.id) ? color(byId.get(f.id).p) : "var(--idle)"))
-        .classed("alert", f => byId.get(f.id)?.alert === 1);
-      const [start, end] = d.window.map(t => new Date(t));
-      document.querySelector("#live-lead").innerHTML = T("live.lead", {
-        window: `${clock(start, { weekday: "short", hour: "numeric" })}–${clock(end, { hour: "numeric", timeZoneName: "short" })}` });
-      const top = d.counties.slice().sort((a, b) => b[1] - a[1]).slice(0, 5);
-      const list = d3.select("#live-top");
-      list.selectAll("li").remove();
-      if (top[0][1] < 0.01) list.append("li").attr("class", "calm").text(Tp("live.calm"));
-      list.selectAll("li.row").data(top).join("li").attr("class", "row")
-        .html(([id, p, low, high]) => `<b>${names.get(id)}</b><em>${pct1(p)}</em><span>${pct1(low)}–${pct1(high)}</span>`);
-      const hours = (Date.now() - new Date(latest.generated_at)) / 3600e3;   // the kicker's "updated" clock
-      const decided = clock(d.decision_hour, { weekday: "short", month: "short", day: "numeric", hour: "numeric", timeZoneName: "short" });
-      status.innerHTML = hours > 3 ? T("live.stale", { hours: Math.round(hours) })
-        : T("live.status", { decided, runs: d.runs_used.length });
-      scrub.value = k;
-      d3.select("#live .when").text(Tp("live.when", { decided }));
-    }
-    counties.on("pointermove", (e, f) => {
-      const c = byId.get(f.id); if (!c) return;
-      showTip(e, T("live.tip", { name: names.get(f.id), p: pct1(c.p), low: pct1(c.low), high: pct1(c.high) }));
-    }).on("pointerleave", hideTip);
-    const mins = Math.round((Date.now() - new Date(latest.generated_at)) / 60000);
-    const updated = mins < 60 ? `updated ${mins} min ago` : `updated ${Math.round(mins / 60)} h ago`;
-    document.querySelector("#live-kicker").textContent = Tp("live.kicker", { updated });
-    const paintKey = () => {
-      const keys = TEXT.live.key.map((label, i) => `<span style="--c:${i === 0 ? "var(--idle)" : ramp("blue")[i]}">${label}</span>`);
-      keys.push(`<span style="--c:${ramp("blue")[6]};--ring:1.5px">${Tp("live.key_alert", { level: pct1(level) })}</span>`);
-      document.querySelector("#live-key").innerHTML = keys.join("");
+  // the time slider: the newest forecast and the ones saved before it
+  const frames = await USA.history(L);
+  if (frames.length > 1) {
+    const t = document.getElementById("t"), play = document.getElementById("play"), clock = document.getElementById("clock");
+    const made = d => USA.parseIso(d.decision_hour).toLocaleString("en-US", { timeZone: "America/Chicago",
+      weekday: "short", month: "short", day: "numeric", hour: "numeric", timeZoneName: "short" });
+    let timer = null;
+    const go = k => {
+      F = frames[k]; t.value = k;
+      clock.textContent = `${made(F.latest)}${F.past ? "" : " · newest"}`;
+      paint();
+      picked ? show(picked) : list();
     };
-    paintKey(); repaint.push(paintKey);
-    show(0);
-    repaint.push(() => show(i));
-
-    // the last saved forecasts before the newest (hours/index.json lists every saved hour; a missed hour is a gap)
-    function stop() { clearInterval(timer); timer = null; button.textContent = Tp("storm.play"); }
-    scrub.addEventListener("input", () => { stop(); show(+scrub.value); });
-    button.addEventListener("click", () => {
-      if (timer) { stop(); return; }
-      if (i === frames.length - 1) show(0);
-      button.textContent = Tp("storm.pause");
-      timer = setInterval(() => { if (i >= frames.length - 1) { stop(); return; } show(i + 1); }, 650);
-    });
-    d3.json(`${LIVE}/hours/index.json`, { cache: "no-cache" }).then(index => {
-      const newest = latest.decision_hour.slice(0, 13);
-      const past = index.filter(t => t < newest).slice(-PAST_HOURS);
-      return Promise.all(past.map(t => d3.json(`${LIVE}/hours/${t.replace(/[-T]/g, "/")}.json`).catch(() => null)));
-    }).then(found => {
-      const saved = found.filter(Boolean);
-      if (!saved.length) return;
-      frames = [...saved, latest];
-      scrub.max = frames.length - 1;
-      show(frames.length - 1);
-      document.querySelector("#live .controls").style.display = "";
-      const day = t => clock(t, { weekday: "short", month: "short", day: "numeric", hour: "numeric", timeZoneName: "short" });
-      document.querySelector("#live-saved").textContent = Tp("live.saved", { n: frames.length, first: day(saved[0].decision_hour) });
-    }).catch(() => {});
-  }).catch(() => { status.innerHTML = T("live.error"); });
-}
-
-// the storm: one map of the lower 48, the risk decided LEAD hours before each 6-hour window (fill), with the counties
-// that were >= 5% out in the window outlined; zoom with the buttons, ctrl + wheel or two fingers, drag to move
-function storm(data, features, states, fc) {
-  const scale = data.storm_scale || 1, P = v => (v == null ? null : v / scale);
-  const W = 960, H = 640, mapH = 580;
-  const svg = d3.select("#map-pred").attr("viewBox", `0 0 ${W} ${H}`).attr("aria-label", Tp("storm.map_label"));
-  document.querySelector("#storm-lead").innerHTML = T("storm.lead", { counties: fmt(data.scope?.with_outages ?? data.counties.length) });
-  const view = svg.append("g");
-  const pc = countyMap(view, features, states, fc, W, mapH);
-  const maxP = Math.min(0.6, d3.max(data.storm.flatMap(s => s.prob.map(P))) || 0.6);
-  const colorP = () => d3.scaleSequential(d3.interpolateRgbBasis(ramp("blue"))).domain([0, maxP]).clamp(true);
-  legend(svg, W / 2 - 150, H - 34, 300, () => ramp("blue"), [0, maxP], [0, 0.2, 0.4, 0.6].filter(t => t <= maxP), pct,
-    Tp("storm.legend_risk"));
-  const outlined = svg.append("g").attr("class", "legend").attr("transform", `translate(${W / 2 + 170},${H - 34})`);
-  outlined.append("rect").attr("width", 14).attr("height", 10).attr("y", -1).attr("fill", "none")
-    .attr("stroke", "var(--ink)").attr("stroke-width", 2);
-  outlined.append("text").attr("x", 20).attr("y", 8).text(Tp("storm.legend_actual"));
-  // zoom: wheel only with ctrl / cmd (plain scrolling moves the page), one finger scrolls the page, two zoom
-  const zoom = d3.zoom().scaleExtent([1, 16]).translateExtent([[0, 0], [W, mapH]])
-    .filter(e => (e.type === "wheel" ? e.ctrlKey || e.metaKey : e.type.startsWith("touch") ? e.touches.length > 1 : !e.button))
-    .on("zoom", e => view.attr("transform", e.transform));
-  svg.call(zoom).style("touch-action", "pan-x pan-y");
-  const zoomBy = k => svg.transition().duration(REDUCE ? 0 : 300).call(zoom.scaleBy, k);
-  document.querySelectorAll("#storm .zoom button").forEach(b => {
-    const k = b.dataset.zoom;
-    b.setAttribute("aria-label", Tp(`storm.${k === "in" ? "zoom_in" : k === "out" ? "zoom_out" : "reset"}`));
-    b.title = b.getAttribute("aria-label");
-    b.addEventListener("click", () => (k === "reset"
-      ? svg.transition().duration(REDUCE ? 0 : 400).call(zoom.transform, d3.zoomIdentity) : zoomBy(k === "in" ? 1.6 : 1 / 1.6)));
-  });
-  const actual = document.querySelector("#storm-actual");
-  const scrub = document.querySelector("#storm .scrub");
-  scrub.max = data.storm.length - 1;
-  scrub.addEventListener("input", () => { stop(); show(+scrub.value); });
-  actual.addEventListener("change", () => show(i, false));
-  let i = 0, timer = null;
-  const clock = (t, opts) => new Date(t).toLocaleString("en-US", { timeZone: "America/Chicago", ...opts });
-  function when(start) {
-    const t = new Date(start), decided = new Date(t - data.lead * 3600e3), end = new Date(+t + 6 * 3600e3);
-    return Tp("storm.when", { window: `${clock(t, { weekday: "short", hour: "numeric" })}–${clock(end, { hour: "numeric" })}`,
-                              decided: clock(decided, { hour: "numeric" }) });
+    const stop = () => { clearInterval(timer); timer = null; play.textContent = "▶ Play"; };
+    t.max = frames.length - 1;
+    t.oninput = () => { stop(); go(+t.value); };
+    play.onclick = () => {
+      if (timer) return stop();
+      if (+t.value === frames.length - 1) go(0);
+      play.textContent = "❚❚ Pause";
+      timer = setInterval(() => (+t.value >= frames.length - 1 ? stop() : go(+t.value + 1)), 900);
+    };
+    go(frames.length - 1);
+    document.getElementById("player").hidden = false;
+    const note = document.getElementById("past-note");
+    note.textContent = `Slide back through the last ${frames.length} saved forecasts, to ${made(frames[0].latest)}. ` +
+      "Hours the hourly job missed are skipped. Earlier forecasts show counties at 0.5% or more; the rest read as under 1%.";
+    note.hidden = false;
   }
-  const total = s => d3.sum(Object.values(s.out || {}));
-  function show(k, animate = true) {
-    i = k;
-    const s = data.storm[k];
-    const dur = animate && !REDUCE ? 350 : 0;
-    pc.transition().duration(dur).attr("fill", (d, j) => (s.prob[j] == null ? css("--idle") : colorP()(P(s.prob[j]))));
-    pc.classed("hit", (d, j) => actual.checked && s.pct[j] != null && s.pct[j] >= 5);
-    pc.filter(".hit").raise();
-    scrub.value = k;
-    d3.select("#storm .when").text(when(s.start));
-    const top = Object.entries(s.out || {}).sort((a, b) => b[1] - a[1]).slice(0, 3)
-      .map(([name, n]) => `${stateAbbr(name)} ${fmt(n)}`).join(", ");
-    document.querySelector("#storm-totals").textContent = Tp("storm.totals", { total: fmt(total(s)), top });
+
+  if (rec) {
+    const [el, hi] = rec.levels;
+    const p = v => `${Math.round(v * 100)}%`;
+    document.getElementById("tiles").innerHTML = `
+      <div class="tile"><div class="v">${el.model.per_county}</div><div class="k">${el.name} alerts a year in a typical county</div>
+        <div class="vs">${hi.model.per_county} at ${hi.name}</div></div>
+      <div class="tile"><div class="v">${p(el.model.hit)}</div><div class="k">of ${el.name} alerts were followed by an outage</div>
+        <div class="vs">warnings + outlook, same number of alert hours: ${p(el.official.hit)}</div></div>
+      <div class="tile"><div class="v">${p(el.model.caught)}</div><div class="k">of ${el.model.outages.toLocaleString()} new outages had an alert first</div>
+        <div class="vs">warnings + outlook: ${p(el.official.caught)}</div></div>
+      <div class="tile"><div class="v">${el.model.warning_h} h</div><div class="k">median warning before the outage began</div>
+        <div class="vs">warnings + outlook: ${el.official.warning_h} h</div></div>`;
   }
-  const index = new Map(features.map((f, j) => [f, j]));
-  pc.on("pointermove", (e, d) => {
-    const s = data.storm[i], j = index.get(d);
-    const risk = s.prob[j] == null ? T("storm.tip_none") :
-      T("storm.tip_risk", { p: pct(P(s.prob[j])), low: pct(P(s.low[j])), high: pct(P(s.high[j])) });
-    showTip(e, `<b>${d.properties.name}, ${stateAbbr(d.properties.state)}</b>${risk}<br>` +
-      T("storm.tip_worst", { pct: s.pct[j] == null ? T("storm.tip_unknown") : s.pct[j] + "% out" }));
-  }).on("pointerleave", hideTip);
-  const button = document.querySelector("#storm .play");
-  function stop() { clearInterval(timer); timer = null; button.textContent = Tp("storm.play"); }
-  function play() {
-    if (timer) { stop(); return; }
-    if (i === data.storm.length - 1) show(0);
-    button.textContent = Tp("storm.pause");
-    timer = setInterval(() => { if (i >= data.storm.length - 1) { stop(); return; } show(i + 1); }, 650);
-  }
-  button.addEventListener("click", play);
-  repaint.push(() => show(i, false));
-  if (REDUCE) { show(d3.maxIndex(data.storm, total), false); return; }
-  show(0, false);
-  onEnter(document.querySelector("#storm"), play);
-}
-
-function pipeline(data) {
-  const el = document.querySelector("#data");
-  document.querySelector("#tests").textContent = Tp("data.tests", { n: data.pipeline.tests });
-  document.querySelector("#data-lead").innerHTML = T("data.lead", { counties: fmt(data.scope?.with_outages ?? data.pipeline.counties), regions: fmt(data.pipeline.counties) });
-  const big = document.querySelector("#periods");
-  onEnter(el, () => {
-    el.classList.add("played");
-    if (REDUCE) { big.textContent = fmt(data.pipeline.hours); return; }
-    d3.select(big).transition().delay(900).duration(1600).ease(d3.easeCubicOut)
-      .tween("text", () => { const n = d3.interpolateRound(0, data.pipeline.hours); return t => { big.textContent = fmt(n(t)); }; });
-  });
-}
-
-function heartbeat(data, animate) {
-  const still = REDUCE || !animate;
-  const W = widthOf("#heartbeat"), narrow = W < 600, H = narrow ? 180 : 230, m = { l: 40, r: 16, t: 28, b: 34 };
-  const svg = d3.select("#heartbeat").attr("viewBox", `0 0 ${W} ${H}`);
-  const rows = data.heartbeat.map(d => ({ t: new Date(d.start), n: d.n }));
-  const x = d3.scaleUtc().domain(d3.extent(rows, d => d.t)).range([m.l, W - m.r]);
-  const y = d3.scaleLinear().domain([0, 26]).range([H - m.b, m.t]);
-  svg.append("g").attr("class", "gridline").attr("transform", `translate(${m.l},0)`)
-    .call(d3.axisLeft(y).tickValues([0, 12, 24]).tickSize(-(W - m.l - m.r)).tickFormat("")).select(".domain").remove();
-  svg.append("g").attr("class", "axis").attr("transform", `translate(0,${H - m.b})`)
-    .call(d3.axisBottom(x).ticks(d3.utcDay.every(narrow ? 2 : 1)).tickFormat(d3.utcFormat("%b %-d")));
-  svg.append("g").attr("class", "axis").attr("transform", `translate(${m.l},0)`)
-    .call(d3.axisLeft(y).tickValues([0, 12, 24])).select(".domain").remove();
-  // periods with under half the snapshots: the tracker was down
-  rows.filter(d => d.n < 12).forEach(d => svg.insert("rect", ":first-child")
-    .attr("x", x(d.t) - 12).attr("width", 24).attr("y", m.t).attr("height", H - m.b - m.t)
-    .attr("fill", "var(--warm)").attr("opacity", 0.12));
-  const line = svg.append("path").datum(rows).attr("fill", "none").attr("stroke", "var(--accent)").attr("stroke-width", 2.5)
-    .attr("d", d3.line().x(d => x(d.t)).y(d => y(d.n)).curve(d3.curveMonotoneX));
-  const low = rows.reduce((a, b) => (b.n < a.n ? b : a));
-  const note = svg.append("g").attr("opacity", still ? 1 : 0);
-  note.append("circle").attr("cx", x(low.t)).attr("cy", y(low.n)).attr("r", 6).attr("fill", "var(--warm)");
-  // the label sits in the empty space right of the dip, or under the 24 line on phones
-  const lx = narrow ? m.l + 6 : x(low.t) + 76, ly = narrow ? y(17) : y(9);
-  if (!narrow) note.append("line").attr("x1", x(low.t) + 6).attr("y1", y(low.n) - 4).attr("x2", lx - 6).attr("y2", ly + 6)
-    .attr("stroke", "var(--muted)");
-  note.append("text").attr("class", "big-label").attr("x", lx).attr("y", ly).text(Tp("traps.gaps.callout"));
-  note.append("text").attr("class", "label muted").attr("x", lx).attr("y", ly + 20)
-    .text(Tp("traps.gaps.callout_detail", { n: low.n, when: d3.utcFormat("%-d %b %Y, %H:%M UTC")(low.t) }));
-  svg.append("text").attr("class", "label muted").attr("x", m.l + 6).attr("y", y(24) - 10)
-    .text(Tp(narrow ? "traps.gaps.chart_label_narrow" : "traps.gaps.chart_label"));
-  if (still) return;
-  const len = line.node().getTotalLength();
-  line.attr("stroke-dasharray", len).attr("stroke-dashoffset", len);
-  whenShown("#gaps", () => {
-    line.transition().duration(2000).ease(d3.easeCubicInOut).attr("stroke-dashoffset", 0);
-    note.transition().delay(1500).duration(500).attr("opacity", 1);
-  });
-}
-
-function persistence(data, animate) {
-  const still = REDUCE || !animate;
-  document.querySelector("#persist-lead").innerHTML = T("traps.persist.lead",
-    { times: (data.persistence.all / data.persistence.new).toFixed(1) });
-  const W = widthOf("#persistence"), narrow = W < 600;
-  const rows = [
-    { label: Tp("traps.persist.bar_all"), value: data.persistence.all, color: "var(--other)" },
-    { label: Tp("traps.persist.bar_new"), value: data.persistence.new, color: "var(--accent)" },
-  ];
-  // labels left of the bars, or above them on phones
-  const left = narrow ? 0 : 240, rowH = narrow ? 70 : 64, top = narrow ? 24 : 12;
-  const svg = d3.select("#persistence").attr("viewBox", `0 0 ${W} ${top + rows.length * rowH}`);
-  const x = d3.scaleLinear().domain([0, Math.max(0.45, data.persistence.all)]).range([0, W - left - 70]);
-  const g = svg.selectAll("g.row").data(rows).join("g").attr("class", "row")
-    .attr("transform", (d, i) => `translate(${left},${top + i * rowH})`);
-  g.append("text").attr("class", "label").attr("x", narrow ? 0 : -16).attr("y", narrow ? -8 : 26)
-    .attr("text-anchor", narrow ? "start" : "end").text(d => d.label);
-  const bars = g.append("rect").attr("height", narrow ? 30 : 40).attr("rx", 4).attr("fill", d => d.color)
-    .attr("width", still ? d => x(d.value) : 0);
-  const vals = g.append("text").attr("class", "big-label").attr("y", narrow ? 21 : 27)
-    .attr("x", d => (still ? x(d.value) : 0) + 12).text(d => d.value.toFixed(3));
-  if (still) return;
-  whenShown("#persist", () => {
-    bars.transition().delay((d, i) => i * 700).duration(1100).ease(d3.easeCubicOut).attr("width", d => x(d.value));
-    vals.transition().delay((d, i) => i * 700).duration(1100).ease(d3.easeCubicOut).attr("x", d => x(d.value) + 12);
-  });
-}
-
-// what each version knows, on a clock around the decision: weather it has seen, forecasts, and the 6 hours it predicts
-function timeline(data, animate) {
-  const still = REDUCE || !animate;
-  const L = data.lead, byKey = Object.fromEntries(data.ladder.map(d => [d.key, d]));
-  document.querySelector("#peek-lead").innerHTML = T("traps.peek.lead", {
-    ceiling: byKey["Perfect weather (ceiling)"].value.toFixed(3), none: byKey["No forecasts"].value.toFixed(3),
-    ours: byKey["With HRRR forecasts (mean of 5 runs)"].value.toFixed(3) });
-  const W = widthOf("#timeline"), narrow = W < 600;
-  const rows = [
-    { name: Tp("traps.peek.row_first"), score: byKey["Perfect weather (ceiling)"].value,
-      spans: [{ a: L, b: L + 6, kind: "seen-future", text: Tp("traps.peek.span_storm") }] },
-    { name: Tp("traps.peek.row_rebuilt"), score: byKey["No forecasts"].value,
-      spans: [{ a: -6, b: 0, kind: "seen", text: Tp("traps.peek.span_past") }], marks: true },
-    { name: Tp("traps.peek.row_forecasts"), score: byKey["With HRRR forecasts (mean of 5 runs)"].value, ours: true,
-      spans: [{ a: -6, b: 0, kind: "seen", text: Tp("traps.peek.span_past") },
-              { a: L, b: L + 6, kind: "forecast", text: Tp("traps.peek.span_forecast") }], marks: true },
-  ];
-  const left = narrow ? 8 : 230, right = narrow ? 8 : 80, rowH = narrow ? 70 : 64, top = 54;
-  const H = top + rows.length * rowH + 28;
-  const svg = d3.select("#timeline").attr("viewBox", `0 0 ${W} ${H}`);
-  const x = d3.scaleLinear().domain([-7, L + 7]).range([left, W - right]);
-  // the window being predicted, and the decision
-  svg.append("rect").attr("x", x(L)).attr("width", x(L + 6) - x(L)).attr("y", top - 18).attr("height", rows.length * rowH + 8)
-    .attr("fill", "var(--warm)").attr("opacity", 0.08);
-  svg.append("text").attr("class", "label muted").attr("x", (x(L) + x(L + 6)) / 2).attr("y", top - 26)
-    .attr("text-anchor", "middle").style("font-size", "13px").text(Tp(narrow ? "traps.peek.window_narrow" : "traps.peek.window"));
-  svg.append("line").attr("x1", x(0)).attr("x2", x(0)).attr("y1", top - 18).attr("y2", top + rows.length * rowH - 10)
-    .attr("stroke", "var(--ink-2)").attr("stroke-width", 1.5);
-  svg.append("text").attr("class", "label").attr("x", narrow ? x(0) - 4 : x(0)).attr("y", top - 26)
-    .attr("text-anchor", narrow ? "end" : "middle")
-    .style("font-size", "13px").style("font-weight", 700).text(Tp("traps.peek.decision"));
-  svg.append("g").attr("class", "axis").attr("transform", `translate(0,${top + rows.length * rowH - 6})`)
-    .call(d3.axisBottom(x).tickValues([-6, 0, L, L + 6]).tickFormat(d => (d === 0 ? Tp("traps.peek.now") : d > 0 ? `+${d} h` : `${d} h`)))
-    .select(".domain").remove();
-  const fill = { "seen": "var(--accent)", "seen-future": "var(--warm)", "forecast": "var(--accent)" };
-  const g = svg.selectAll("g.row").data(rows).join("g").attr("class", "row")
-    .attr("transform", (d, i) => `translate(0,${top + i * rowH})`).attr("opacity", still ? 1 : 0);
-  g.append("text").attr("class", "label").attr("x", narrow ? left : left - 14).attr("y", narrow ? -2 : 18)
-    .attr("text-anchor", narrow ? "start" : "end").style("font-weight", d => (d.ours ? 700 : 400))
-    .style("font-size", narrow ? "13px" : null).text(d => d.name);
-  g.each(function (d) {
-    const row = d3.select(this), y = narrow ? 6 : 4;
-    d.spans.forEach(s => {
-      row.append("rect").attr("x", x(s.a)).attr("width", x(s.b) - x(s.a)).attr("y", y).attr("height", 22).attr("rx", 4)
-        .attr("fill", fill[s.kind]).attr("opacity", s.kind === "forecast" ? 0.35 : 0.85)
-        .attr("stroke", s.kind === "forecast" ? "var(--accent)" : "none").attr("stroke-dasharray", "4 3");
-      if (!narrow) row.append("text").attr("class", "label").attr("x", x(s.a) + 6).attr("y", y + 16)
-        .style("font-size", "12px").style("fill", s.kind === "forecast" ? "var(--ink)" : "#fff").text(s.text);
-    });
-    if (d.marks) row.append("circle").attr("cx", x(0)).attr("cy", y + 11).attr("r", 5).attr("fill", "var(--ink-2)")
-      .append("title").text(Tp("traps.peek.marker"));
-    row.append("text").attr("class", "big-label").attr("x", narrow ? W - right : W - right + 12).attr("y", narrow ? -2 : y + 17)
-      .attr("text-anchor", narrow ? "end" : "start").style("font-size", narrow ? "15px" : null)
-      .style("fill", d.spans[0].kind === "seen-future" ? "var(--warm)" : null).text(d.score.toFixed(3));
-  });
-  if (still) return;
-  whenShown("#peek", () => g.transition().delay((d, i) => 300 + i * 700).duration(600).attr("opacity", 1));
-}
-
-// how many times better than warnings + outlook alone, with paired storm-day ranges
-function ladder(data, animate) {
-  const still = REDUCE || !animate;
-  const official = data.ladder.find(d => d.key === "Warnings + outlook");
-  const rows = data.ladder.filter(d => d !== official), ours = rows.find(d => d.ours);
-  const pCeiling = data.significance["Perfect weather (ceiling) vs With HRRR forecasts (mean of 5 runs)"];
-  document.querySelector("#ladder-title").innerHTML = T("ladder.title", { ratio: ours.ratio.toFixed(1) });
-  const ceiling = rows.find(d => d.ceiling), e = data.e55 || {};
-  document.querySelector("#ladder-note").innerHTML = T("ladder.note", { decisions: fmt(data.alerts.decisions),
-    outages: fmt(data.alerts.new_outages), positive: or(e.positive_hours, fmt), random: data.alerts.base_rate.toFixed(3),
-    ceiling: ceiling.ratio.toFixed(1), p_ceiling: pCeiling.toFixed(3) });
-  document.querySelector("#ladder-previous").innerHTML = T("ladder.previous", { vs_prev: or(e.vs_previous, v => v.toFixed(2)),
-    vs_lo: or(e.vs_previous_lo, v => v.toFixed(2)), vs_hi: or(e.vs_previous_hi, v => v.toFixed(2)),
-    better: or(e.better_than_previous, pct), reach: pct(ours.value / ceiling.value) });
-  const label = d => TEXT.ladder.labels[d.key] || d.label;
-  const W = widthOf("#ladder-chart"), narrow = W < 600, rowH = narrow ? 62 : 56, left = narrow ? 0 : 300, top = 30;
-  const svg = d3.select("#ladder-chart").attr("viewBox", `0 0 ${W} ${top + rows.length * rowH + 10}`);
-  const x = d3.scaleLinear().domain([0, Math.max(3.8, d3.max(rows, d => d.ratio_hi) * 1.05)])
-    .range([0, W - left - (narrow ? 70 : 190)]);
-  // the official forecasts: the 1× line every bar is measured against
-  const base = svg.append("g").attr("transform", `translate(${left},0)`);
-  base.append("line").attr("x1", x(1)).attr("x2", x(1)).attr("y1", top - 8).attr("y2", top + rows.length * rowH - 10)
-    .attr("stroke", "var(--muted)").attr("stroke-dasharray", "4 4");
-  base.append("text").attr("class", "label muted").attr("x", x(1)).attr("y", top - 14).attr("text-anchor", "middle")
-    .style("font-size", "13px").text(Tp(narrow ? "ladder.baseline_narrow" : "ladder.baseline"));
-  const g = svg.selectAll("g.row").data(rows).join("g").attr("class", "row")
-    .attr("transform", (d, i) => `translate(${left},${top + (narrow ? 18 : 6) + i * rowH})`);
-  g.append("text").attr("class", d => "label" + (d.ours ? "" : " muted")).attr("x", narrow ? 0 : -14).attr("y", narrow ? -4 : 22)
-    .attr("text-anchor", narrow ? "start" : "end").style("font-weight", d => (d.ours ? 700 : 400)).text(label);
-  const bh = narrow ? 22 : 28, by = narrow ? 2 : 3;
-  const bars = g.append("rect").attr("height", bh).attr("y", by).attr("rx", 4)
-    .attr("fill", d => (d.ceiling ? "none" : d.ours ? "var(--accent)" : "color-mix(in srgb, var(--accent) 45%, var(--surface))"))
-    .attr("stroke", d => (d.ceiling ? "var(--muted)" : "none")).attr("stroke-dasharray", "5 4")
-    .attr("width", still ? d => x(d.ratio) : 0);
-  const whisk = g.append("g").attr("opacity", still ? 1 : 0);
-  whisk.append("line").attr("x1", d => x(d.ratio_lo)).attr("x2", d => x(d.ratio_hi)).attr("y1", by + bh / 2).attr("y2", by + bh / 2)
-    .attr("stroke", "var(--ink-2)").attr("stroke-width", 1.5);
-  whisk.selectAll("line.cap").data(d => [d.ratio_lo, d.ratio_hi]).join("line").attr("class", "cap")
-    .attr("x1", v => x(v)).attr("x2", v => x(v)).attr("y1", by + 5).attr("y2", by + bh - 5).attr("stroke", "var(--ink-2)")
-    .attr("stroke-width", 1.5);
-  const vals = g.append("text").attr("class", "label").attr("y", by + bh / 2 + 5).attr("x", d => x(d.ratio_hi) + 10)
-    .attr("opacity", still ? 1 : 0).style("font-weight", d => (d.ours ? 700 : 400));
-  vals.append("tspan").text(d => `${d.ratio.toFixed(1)}×`);
-  vals.append("tspan").attr("class", "muted").style("fill", "var(--muted)").style("font-weight", 400).style("font-size", "13px")
-    .text(d => (narrow ? "" : Tp("ladder.bar_detail", { lo: d.ratio_lo.toFixed(1), hi: d.ratio_hi.toFixed(1),
-                                                         score: d.value.toFixed(3) })));
-  if (still) return;
-  onEnter(document.querySelector("#ladder"), () => {
-    bars.transition().delay((d, i) => i * 350).duration(800).ease(d3.easeCubicOut).attr("width", d => x(d.ratio));
-    whisk.transition().delay((d, i) => 600 + i * 350).duration(400).attr("opacity", 1);
-    vals.transition().delay((d, i) => 600 + i * 350).duration(400).attr("opacity", 1);
-  });
-}
-
-// does it hold up: the open tab's rows of bars; a tab click redraws the chart
-let holdsTab = "years", holdsSeen = false;
-function holdsUp(data, animate) {
-  const h = data.holds, t = TEXT.holds.tabs, tabs = document.querySelector("#holds-tabs");
-  if (!tabs.children.length) {
-    Object.keys(t).forEach(k => {
-      const b = document.createElement("button");
-      b.className = "tab"; b.setAttribute("role", "tab"); b.dataset.key = k;
-      b.textContent = innerWidth < 600 ? t[k].tab_narrow : t[k].tab;
-      b.addEventListener("click", () => {
-        holdsTab = k; d3.select("#holds-chart").selectAll("*").remove(); holdsUp(data, holdsSeen);
-      });
-      tabs.append(b);
-    });
-  }
-  tabs.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-selected", b.dataset.key === holdsTab));
-  const tt = t[holdsTab], light = "color-mix(in srgb, var(--accent) 45%, var(--surface))";
-  document.querySelector("#holds-lead").innerHTML = T(`holds.tabs.${holdsTab}.lead`,
-    { thin: or((data.scope || {}).thin, fmt) });
-  document.querySelector("#holds-note").innerHTML = T(`holds.tabs.${holdsTab}.note`);
-  const times = v => `${v.toFixed(1)}×`;
-  let rows, keys, baseline = 1, fmtV = times;
-  if (holdsTab === "years") {
-    keys = [[tt.key_without, light], [tt.key_with, "var(--accent)"]];
-    rows = h.years.map(y => ({ label: String(y.year), bars: [{ v: y.without, c: light },
-      ...(y.with ? [{ v: y.with, c: "var(--accent)", strong: true }] : [])] }));
-  } else if (holdsTab === "counties") {
-    keys = []; fmtV = v => `${v.toFixed(2)}×`;
-    rows = [{ label: tt.seen, bars: [{ v: h.counties.seen, c: light }] },
-            { label: tt.unseen, bars: [{ v: h.counties.unseen, c: "var(--accent)", strong: true }] }];
-  } else {                                     // coverage: trained without the barely covered counties
-    keys = []; fmtV = v => `${v.toFixed(2)}×`;
-    rows = (data.coverage || []).filter(r => r.scored_on === "all counties" && tt.rows[r.trained_on])
-      .map((r, k) => ({ label: tt.rows[r.trained_on], bars: [{ v: r.ratio, c: k ? light : "var(--accent)", strong: !k }] }));
-    if (!rows.length) rows = [{ label: Tp("common.pending"), bars: [{ v: 0, c: light }] }];
-  }
-  document.querySelector("#holds-key").innerHTML = keys.map(([name, c]) => `<span style="--c:${c}">${name}</span>`).join("");
-  const W = widthOf("#holds-chart"), narrow = W < 600, left = narrow ? 0 : 230, top = baseline ? 26 : 6;
-  const bh = narrow ? 18 : 22, gap = 4, labelH = narrow ? 22 : 0, rowGap = narrow ? 16 : 20;
-  const rowH = r => labelH + r.bars.length * (bh + gap) - gap + rowGap;
-  const ys = rows.reduce((a, r) => [...a, a[a.length - 1] + rowH(r)], [top]);
-  const svg = d3.select("#holds-chart").attr("viewBox", `0 0 ${W} ${ys[ys.length - 1]}`);
-  const max = d3.max(rows.flatMap(r => r.bars.map(b => b.v)));
-  const x = d3.scaleLinear().domain([0, holdsTab === "storms" ? Math.max(0.5, max) : Math.max(3, max)])
-    .range([0, W - left - 70]);
-  const plot = svg.append("g").attr("transform", `translate(${left},0)`);
-  if (baseline) {
-    plot.append("line").attr("x1", x(1)).attr("x2", x(1)).attr("y1", top - 8).attr("y2", ys[ys.length - 1] - rowGap)
-      .attr("stroke", "var(--muted)").attr("stroke-dasharray", "4 4");
-    plot.append("text").attr("class", "label muted").attr("x", x(1)).attr("y", top - 12).attr("text-anchor", "middle")
-      .style("font-size", "13px").text(Tp("holds.baseline"));
-  }
-  const g = plot.selectAll("g.row").data(rows).join("g").attr("class", "row")
-    .attr("transform", (d, i) => `translate(0,${ys[i]})`);
-  const lab = g.append("text").attr("class", "label").attr("x", narrow ? 0 : -14).attr("y", narrow ? 14 : bh / 2 + 5)
-    .attr("text-anchor", narrow ? "start" : "end").attr("transform", narrow ? `translate(${-left},0)` : null);
-  lab.append("tspan").style("font-weight", 600).text(d => d.label);
-  lab.append("tspan").attr("dx", 8).style("fill", "var(--muted)").style("font-size", "13px")
-    .text(d => (narrow && d.sub ? d.sub : ""));
-  g.filter(d => d.sub && !narrow).append("text").attr("class", "label muted").attr("x", -14).attr("y", bh + 20)
-    .attr("text-anchor", "end").style("font-size", "13px").text(d => d.sub);
-  const bars = g.selectAll("g.bar").data(d => d.bars).join("g").attr("class", "bar")
-    .attr("transform", (b, k) => `translate(0,${labelH + k * (bh + gap)})`);
-  const still = REDUCE || !animate;
-  const rect = bars.append("rect").attr("height", bh).attr("rx", 4).attr("fill", b => b.c)
-    .attr("width", b => (still ? x(b.v) : 0));
-  const vals = bars.append("text").attr("class", "label").attr("x", b => x(b.v) + 8).attr("y", bh / 2 + 5)
-    .style("font-weight", b => (b.strong ? 700 : 400)).attr("opacity", still ? 1 : 0).text(b => fmtV(b.v));
-  if (still) return;
-  const play = () => {
-    holdsSeen = true;
-    rect.transition().duration(700).ease(d3.easeCubicOut).attr("width", b => x(b.v));
-    vals.transition().delay(500).duration(300).attr("opacity", 1);
-  };
-  if (holdsSeen) play(); else onEnter(document.querySelector("#holds"), play);
-}
-
-
-// the cost slide: net value of staging crews on each forecast, lower 48, 2025, with 95% storm-day ranges (no motion)
-function valueChart(data) {
-  const v = data.value;
-  if (!v) { document.querySelector("#value").hidden = true; return; }
-  const M = d => (d < 0 ? "−$" : "$") + fmt(Math.abs(Math.round(d / 1e6))) + "M", row = k => v.rows.find(r => r.key === k), m = row("model");
-  const W = widthOf("#value-chart"), narrow = W < 600, left = narrow ? 0 : 250, labelH = narrow ? 20 : 0;
-  const bh = 22, rowH = labelH + bh + 16, order = ["model", "official", "weather", "perfect"];
-  document.querySelector("#value-title").innerHTML = T("value.title", { net: fmt(Math.round(m.net / 1e6)) });
-  document.querySelector("#value-versus").innerHTML = T("value.versus", { official: fmt(Math.round(row("official").net / 1e6)),
-    diff: fmt(Math.round(v.vs_official.diff / 1e6)), lo: M(v.vs_official.lo), hi: M(v.vs_official.hi),
-    ahead: pct(v.vs_official.ahead) });
-  const sc = v.scenarios.map(r => r.net);
-  document.querySelector("#value-note").innerHTML = T("value.note", { cut: pct(v.scenario.cut),
-    per_crew: fmt(v.scenario.customers_per_crew), pool: pct(v.scenario.pool_share), smin: M(d3.min(sc)),
-    smax: M(d3.max(sc)), neg: v.states_negative, staged: v.states_staged });
-  const lo = Math.min(0, d3.min(v.rows, r => r.lo)), hi = d3.max(v.rows, r => r.hi);
-  const x = d3.scaleLinear().domain([lo, hi]).range([0, W - left - 70]);
-  const svg = d3.select("#value-chart").attr("viewBox", "0 0 " + W + " " + order.length * rowH);
-  const g = svg.selectAll("g.row").data(order.map(row)).join("g").attr("class", "row")
-    .attr("transform", (d, i) => "translate(" + left + "," + i * rowH + ")");
-  const color = d => (d.key === "model" ? "var(--accent)" : d.key === "official" ? "var(--other)" : d.key === "weather" ? "var(--muted)" : "var(--idle)");
-  g.append("text").attr("class", "label").attr("x", narrow ? 0 : -14).attr("y", narrow ? 14 : bh / 2 + 5)
-    .attr("text-anchor", narrow ? "start" : "end").style("font-size", narrow ? "14px" : "15px")
-    .style("font-weight", d => (d.key === "model" ? 700 : 600)).text(d => Tp(`value.labels.${d.key}`));
-  g.append("rect").attr("y", labelH).attr("height", bh).attr("rx", 3).attr("fill", color)
-    .attr("x", d => x(Math.min(0, d.net))).attr("width", d => Math.max(2, Math.abs(x(d.net) - x(0))));
-  const mid = labelH + bh / 2;
-  g.append("line").attr("y1", mid).attr("y2", mid).attr("x1", d => x(d.lo)).attr("x2", d => x(d.hi))
-    .attr("stroke", "var(--ink-2)").attr("stroke-width", 1.5);
-  [d => x(d.lo), d => x(d.hi)].forEach(fx => g.append("line").attr("x1", fx).attr("x2", fx)
-    .attr("y1", mid - 6).attr("y2", mid + 6).attr("stroke", "var(--ink-2)").attr("stroke-width", 1.5));
-  g.append("text").attr("class", "label").attr("x", d => x(d.hi) + 8).attr("y", mid + 5)
-    .style("font-size", "14px").style("font-weight", d => (d.key === "model" ? 700 : 400)).text(d => M(d.net));
-}
-
-// rows of paired horizontal bars, with each row's label on the left (above the bars on phones)
-function barRows(sel, section, rows, domainMax, format, animate) {
-  const still = REDUCE || !animate;
-  const W = widthOf(sel), narrow = W < 600, left = narrow ? 0 : 210, bh = narrow ? 13 : 15, gap = 3;
-  const labelH = narrow ? 20 : 0, rowGap = narrow ? 12 : 13, count = rows[0].bars.length;
-  const rowH = labelH + count * bh + (count - 1) * gap + rowGap;
-  const svg = d3.select(sel).attr("viewBox", `0 0 ${W} ${rows.length * rowH - rowGap}`);
-  const x = d3.scaleLinear().domain([0, domainMax]).range([0, W - left - 62]);
-  const g = svg.selectAll("g.row").data(rows).join("g").attr("class", "row")
-    .attr("transform", (d, i) => `translate(${left},${i * rowH})`);
-  const lab = g.append("text").attr("class", "label").attr("x", narrow ? 0 : -14).attr("y", narrow ? 13 : (count * bh + gap) / 2 + 5)
-    .attr("text-anchor", narrow ? "start" : "end").style("font-size", narrow ? "14px" : "15px").style("font-weight", 600).text(d => d.label);
-  const bars = g.selectAll("g.bar").data(d => d.bars).join("g").attr("class", "bar")
-    .attr("transform", (b, k) => `translate(0,${labelH + k * (bh + gap)})`);
-  const rect = bars.append("rect").attr("height", bh).attr("rx", 3).attr("fill", b => b.c).attr("width", b => (still ? Math.max(2, x(b.v)) : 0));
-  const vals = bars.append("text").attr("class", "label").attr("x", b => Math.max(2, x(b.v)) + 7).attr("y", bh / 2 + 5)
-    .style("font-size", "14px").style("font-weight", b => (b.strong ? 700 : 400)).attr("opacity", still ? 1 : 0).text(b => format(b.v));
-  if (still) return;
-  onEnter(document.querySelector(section), () => {
-    rect.transition().duration(800).ease(d3.easeCubicOut).attr("width", b => Math.max(2, x(b.v)));
-    vals.transition().delay(600).duration(300).attr("opacity", 1);
-  });
-}
-const barKey = (sel, items) => {
-  document.querySelector(sel).innerHTML = items.map(([name, c]) => `<span style="--c:${c}">${name}</span>`).join("");
-};
-
-// the model against the official forecasts, each alerting on its riskiest county-hours
-function alerts(data, animate) {
-  const a = data.alerts, m = a.model, o = a.official, model = "var(--accent)", official = "var(--other)";
-  document.querySelector("#alerts-title").innerHTML = T("alerts.title", { times: (m.caught / o.caught).toFixed(1) });
-  document.querySelector("#alerts-lead").innerHTML = T("alerts.lead", { share: d3.format(".2%")(a.share),
-    model: fmt(Math.round(m.caught * a.new_outages)), official: fmt(Math.round(o.caught * a.new_outages)),
-    outages: fmt(a.new_outages) });
-  document.querySelector("#alerts-note").innerHTML = T("alerts.note", { base: pct1(a.base_rate),
-    times: Math.round(m.precision / a.base_rate), spells: fmt(m.episodes), newest_caught: pct(a.newest.caught),
-    newest_spells: fmt(a.newest.episodes) });
-  barKey("#alerts-key", [[Tp("alerts.key_model"), model], [Tp("alerts.key_official"), official]]);
-  const pair = (mv, ov) => [{ v: mv, c: model, strong: true }, { v: ov, c: official }];
-  barRows("#alert-bars", "#alerts", [
-    { label: Tp("alerts.row_caught"), bars: pair(m.caught, o.caught) },
-    { label: Tp("alerts.row_real"), bars: pair(m.precision, o.precision) },
-  ], 0.35, pct, animate);
-}
-
-// the storms warnings miss: share of each kind of new outage caught, model against warnings + outlook alerting as often
-function misses(data, animate) {
-  const s = data.holds.storms, all = d3.sum(s, r => r.n), quiet = s.find(r => r.key === "other");
-  const model = "var(--accent)", official = "var(--other)";
-  document.querySelector("#misses-title").innerHTML = T("misses.title", { share: pct(quiet.n / all) });
-  document.querySelector("#misses-lead").innerHTML = T("misses.lead", { n: fmt(quiet.n), all: fmt(all),
-    model: pct(quiet.model), official: pct(quiet.official), times: Math.round(quiet.model / quiet.official) });
-  barKey("#misses-key", [[Tp("misses.key_model"), model], [Tp("misses.key_official"), official]]);
-  const order = ["other", "convective", "winter"];
-  barRows("#miss-bars", "#misses", order.map(k => s.find(r => r.key === k)).filter(Boolean).map(r => ({
-    label: Tp(`misses.labels.${r.key}`, { n: fmt(r.n) }),
-    bars: [{ v: r.model, c: model, strong: true }, { v: r.official, c: official }] })), 0.45, pct, animate);
-}
-
-// what the model said (mean of the five latest forecasts) against how often an outage followed, group by group
-function calibration(data, animate) {
-  const bins = data.calibration, ex = bins.find(b => b.mean > 0.05 && b.mean < 0.1) || bins[bins.length - 2];
-  const top = bins[bins.length - 1], said = "color-mix(in srgb, var(--accent) 40%, var(--surface))", happened = "var(--accent)";
-  document.querySelector("#ranges-title").innerHTML = T("ranges.title", { p: pct(ex.mean), observed: pct(ex.observed) });
-  document.querySelector("#ranges-lead").innerHTML = T("ranges.lead", { p: pct(ex.mean), observed: pct1(ex.observed),
-    low: pct(ex.low), high: pct(ex.high), top_p: pct(top.mean), top_observed: pct(top.observed) });
-  barKey("#ranges-key", [[Tp("ranges.key_said"), said], [Tp("ranges.key_happened"), happened]]);
-  barRows("#calib", "#ranges", bins.map(b => ({ label: T("ranges.row", { p: pct1(b.mean) }),
-    bars: [{ v: b.mean, c: said }, { v: b.observed, c: happened, strong: true }] })), 0.35, pct1, animate);
-}
-
-function accuracy(data, features, states, fc, animate) {
-  const still = REDUCE || !animate;
-  const acc = data.accuracy, W = widthOf("#map-acc"), H = Math.round(Math.min(W * 0.66, 620));
-  const svg = d3.select("#map-acc").attr("viewBox", `0 0 ${W} ${H}`);
-  const judged = acc.new.map(n => n >= acc.min_events);
-  const share = acc.new.map((n, j) => (judged[j] ? acc.caught[j] / n : null));
-  const sc = data.scope || {};
-  // the overall share is the alerts slide's (every new outage; the map leaves out 14 in counties it doesn't draw)
-  document.querySelector("#where-lead").innerHTML = T("where.lead", { caught: pct(data.alerts.model.caught),
-    min: acc.min_events, thin: or(sc.thin, fmt), counties: or(sc.with_outages, fmt) });
-  hatch(svg, "hatch");
-  const counties = countyMap(svg, features, states, fc, W, H - 10);
-  const color = () => d3.scaleSequential(d3.interpolateRgbBasis(ramp("blue"))).domain([0, 1]);
-  const fill = (d, j) => (judged[j] ? color()(share[j]) : "url(#hatch)");
-  counties.attr("fill", still ? fill : "var(--surface)").attr("opacity", still ? 1 : 0);
-  legend(svg, 8, H - 34, Math.min(140, W * 0.3), () => ramp("blue"), [0, 1], [0, 0.5, 1], pct, Tp("where.legend"));
-  counties.on("pointermove", (e, d) => {
-    const j = features.indexOf(d);
-    showTip(e, `<b>${d.properties.name}, ${stateAbbr(d.properties.state)}</b>` +
-      (judged[j] ? T("where.tip", { caught: acc.caught[j], new: acc.new[j] }) : T("where.tip_few", { new: acc.new[j] })));
-  }).on("pointerleave", hideTip);
-  repaint.push(() => counties.attr("fill", fill));
-  if (still) return;
-  onEnter(document.querySelector("#where"), () => counties.transition()
-    .delay((d, j) => 200 + (judged[j] ? share[j] * 1600 : 1800)).duration(500).attr("opacity", 1).attr("fill", fill));
-}
-
-// E55's choices on 2024: each change's gain with its 95% storm-day range, kept or not
-function choices(data, animate) {
-  const rows = data.choices, still = REDUCE || !animate;
-  if (!rows) { document.querySelector("#choices-lead").innerHTML = pending(); return; }
-  const mo = ((data.states_results || {}).rows || []).find(r => r.key === "MO+IL");
-  const all = ((data.states_results || {}).rows || []).find(r => r.key === (data.states_results || {}).trained_on);
-  const size = rows.find(r => r.stage === "size" && r.chosen), comb = rows.find(r => r.stage === "combine" && r.chosen);
-  document.querySelector("#choices-lead").innerHTML = T("choices.lead", {
-    share: mo && all ? pct(mo.new / all.new) : pending(), size: size ? signedPct(size.gain) : pending(),
-    n: rows.filter(r => r.stage === "inputs" && r.kept).length,
-    inputs: comb ? signedPct(comb.gain) : pending(), held_out: comb && have(comb.held_out) ? signedPct(comb.held_out) : pending() });
-  const b = data.baselines, share = k => ((b && b.rows.find(r => r.key === k)) || {}).share;
-  document.querySelector("#choices-base").innerHTML = T("choices.baselines", {
-    county: or(share("gust bins per county"), pct), weather: or(share("weather only (XGBoost)"), pct) });
-  const e = data.e55 || {};
-  document.querySelector("#choices-test").innerHTML = T("choices.test", { score: or(e.value, v => v.toFixed(3)),
-    lo: or(e.lo, v => v.toFixed(3)), hi: or(e.hi, v => v.toFixed(3)), ratio: or(e.ratio, v => v.toFixed(2)) });
-  const kept = "var(--accent)", no = "var(--other)", lightKept = "color-mix(in srgb, var(--accent) 45%, var(--surface))";
-  barKey("#choices-key", [[Tp("choices.kept"), kept], [Tp("choices.rejected"), no]]);
-  const W = widthOf("#choice-chart"), narrow = W < 600, left = narrow ? 0 : 330, rowH = narrow ? 40 : 24, headH = 30;
-  const stages = ["size", "inputs", "combine"];
-  let y = 4; const items = [];
-  stages.forEach(st => {
-    items.push({ head: true, text: Tp(`choices.stages.${st}`), y }); y += headH;
-    rows.filter(r => r.stage === st).forEach(r => { items.push({ ...r, y }); y += rowH; });
-    y += 8;
-  });
-  const svg = d3.select("#choice-chart").attr("viewBox", `0 0 ${W} ${y}`);
-  const lo = Math.min(-0.02, d3.min(rows, r => r.gain_lo)), hi = d3.max(rows, r => r.gain_hi);
-  const x = d3.scaleLinear().domain([lo, hi]).range([left, W - (narrow ? 60 : 170)]);
-  svg.append("line").attr("x1", x(0)).attr("x2", x(0)).attr("y1", 0).attr("y2", y).attr("stroke", "var(--muted)")
-    .attr("stroke-dasharray", "4 4");
-  items.filter(d => d.head).forEach(d => svg.append("text").attr("class", "label").attr("x", 0).attr("y", d.y + 18)
-    .style("font-weight", 700).style("font-size", "14px").text(d.text));
-  const g = svg.selectAll("g.row").data(items.filter(d => !d.head)).join("g").attr("class", "row")
-    .attr("transform", d => `translate(0,${d.y})`);
-  const by = narrow ? 18 : 3, bh = 16;
-  g.append("text").attr("class", d => "label" + (d.kept ? "" : " muted")).attr("x", narrow ? 0 : left - 12)
-    .attr("y", narrow ? 13 : 16).attr("text-anchor", narrow ? "start" : "end").style("font-size", "14px")
-    .style("font-weight", d => (d.chosen ? 700 : 400)).text(d => TEXT.choices.labels[d.key] || d.key);
-  const color = d => (!d.kept ? no : d.chosen || d.stage === "inputs" ? kept : lightKept);
-  const bars = g.append("rect").attr("y", by).attr("height", bh).attr("rx", 3).attr("fill", color)
-    .attr("x", d => (still ? x(Math.min(0, d.gain)) : x(0))).attr("width", d => (still ? Math.abs(x(d.gain) - x(0)) : 0));
-  g.append("line").attr("x1", d => x(d.gain_lo)).attr("x2", d => x(d.gain_hi)).attr("y1", by + bh / 2).attr("y2", by + bh / 2)
-    .attr("stroke", "var(--ink-2)").attr("stroke-width", 1.4);
-  g.append("text").attr("class", "label").attr("x", d => x(Math.max(d.gain_hi, 0)) + 8).attr("y", by + bh / 2 + 5)
-    .style("font-size", "13px").style("font-weight", d => (d.chosen ? 700 : 400))
-    .text(d => signedPct(d.gain) + (narrow || !have(d.held_out) ? "" : ` · held out ${signedPct(d.held_out)}`));
-  g.on("pointermove", (e, d) => showTip(e, `<b>${TEXT.choices.labels[d.key] || d.key}</b>` +
-      T("choices.tip", { gain: signedPct(d.gain), lo: signedPct(d.gain_lo), hi: signedPct(d.gain_hi) }) +
-      (have(d.held_out) ? T("choices.tip_held", { held: signedPct(d.held_out) }) : ""))).on("pointerleave", hideTip);
-  if (still) return;
-  onEnter(document.querySelector("#choices"), () => bars.transition().delay((d, k) => k * 60).duration(700)
-    .ease(d3.easeCubicOut).attr("x", d => x(Math.min(0, d.gain))).attr("width", d => Math.abs(x(d.gain) - x(0))));
-}
-
-// state by state: each state's ratio to warnings + outlook with its 95% range; states with too few new outages
-// are named in the lead, not drawn
-function statesChart(data, animate) {
-  const sr = data.states_results, still = REDUCE || !animate;
-  if (!sr) { document.querySelector("#states-title").innerHTML = pending(); return; }
-  const rows = sr.rows.filter(r => !r.group && r.judged && have(r.ratio)).sort((a, b) => b.ratio - a.ratio);
-  const few = sr.rows.filter(r => !r.group && !r.judged).sort((a, b) => a.new - b.new);
-  const clear = rows.filter(r => have(r.lo) && r.lo > 1).length;
-  document.querySelector("#states-title").innerHTML = clear === rows.length
-    ? T("states.title_all", { n: rows.length }) : T("states.title_some", { n: clear, judged: rows.length });
-  const group = k => sr.rows.find(r => r.key === k) || {};
-  document.querySelector("#states-lead").innerHTML = T("states.lead", { min: sr.min,
-    few: few.length ? few.map(r => `${r.name} (${r.new})`).join(", ") : Tp("common.none"),
-    moil: or(group("MO+IL").ratio, v => v.toFixed(1)), others: or(group("the other 46").ratio, v => v.toFixed(1)) });
-  const t = sr.transfer;
-  document.querySelector("#states-note").innerHTML = T("states.note", { transfer: t ? t.ratio.toFixed(1) : pending(),
-    lo: t ? t.lo.toFixed(1) : pending(), hi: t ? t.hi.toFixed(1) : pending(), others: t ? t.key : pending() });
-  const W = widthOf("#state-chart"), cols = W >= 760 ? 2 : 1, per = Math.ceil(rows.length / cols);
-  const rowH = 18, top = 30, colW = W / cols, labelW = 118, XMAX = 10;
-  const svg = d3.select("#state-chart").attr("viewBox", `0 0 ${W} ${top + per * rowH + 6}`);
-  const x = d3.scaleLinear().domain([0, XMAX]).range([labelW, colW - 56]);
-  for (let c = 0; c < cols; c++) {
-    const g = svg.append("g").attr("transform", `translate(${c * colW},0)`);
-    g.append("g").attr("class", "axis").attr("transform", `translate(0,${top - 6})`)
-      .call(d3.axisTop(x).tickValues([1, 2, 4, 6, 8, 10]).tickFormat(d => d + "×").tickSize(3)).select(".domain").remove();
-    g.append("line").attr("x1", x(1)).attr("x2", x(1)).attr("y1", top - 4).attr("y2", top + per * rowH)
-      .attr("stroke", "var(--muted)").attr("stroke-dasharray", "4 4");
-    if (c === 0) g.append("text").attr("class", "label muted").attr("x", 0).attr("y", top - 14).style("font-size", "12px")
-      .text(Tp("states.axis"));
-  }
-  const g = svg.selectAll("g.st").data(rows).join("g").attr("class", "st")
-    .attr("transform", (d, k) => `translate(${Math.floor(k / per) * colW},${top + (k % per) * rowH})`)
-    .attr("opacity", still ? 1 : 0);
-  g.append("rect").attr("width", colW - 8).attr("height", rowH).attr("fill", "transparent");
-  g.append("text").attr("class", "label").attr("x", labelW - 10).attr("y", rowH / 2 + 5).attr("text-anchor", "end")
-    .style("font-size", "13px").text(d => d.name);
-  g.append("line").attr("x1", d => x(Math.min(d.lo ?? d.ratio, XMAX))).attr("x2", d => x(Math.min(d.hi ?? d.ratio, XMAX)))
-    .attr("y1", rowH / 2).attr("y2", rowH / 2).attr("stroke", "var(--ink-2)").attr("stroke-width", 1.3);
-  g.filter(d => d.hi > XMAX).append("path").attr("fill", "var(--ink-2)")
-    .attr("d", `M${x(XMAX)},${rowH / 2 - 4} l6,4 l-6,4 z`);
-  g.append("circle").attr("cx", d => x(Math.min(d.ratio, XMAX))).attr("cy", rowH / 2).attr("r", 4.5).attr("fill", "var(--accent)")
-    .attr("stroke", "var(--surface)").attr("stroke-width", 1.2);
-  g.append("text").attr("class", "label").attr("x", d => x(Math.min(d.hi ?? d.ratio, XMAX)) + (d.hi > XMAX ? 12 : 8))
-    .attr("y", rowH / 2 + 4).style("font-size", "12px").text(d => `${d.ratio.toFixed(1)}×`);
-  g.on("pointermove", (e, d) => showTip(e, T("states.tip", { name: d.name, ratio: d.ratio.toFixed(1),
-    lo: or(d.lo, v => v.toFixed(1)), hi: or(d.hi, v => v.toFixed(1)), new: fmt(d.new), counties: fmt(d.counties),
-    caught: pct(d.caught), official: pct(d.official_caught) }))).on("pointerleave", hideTip);
-  if (still) return;
-  onEnter(document.querySelector("#states"), () => g.transition().delay((d, k) => k * 25).duration(300).attr("opacity", 1));
-}
-
-let placeTab = "road_trees", hitTab = "beyond", placePaint = () => {};
-// the trees slide: a county fact on the left (tabs), and on the right either the storm hit rate or the outages
-// beyond what the weather and county size predict (ml/place_fragility.py); the line under the maps correlates the two
-function trees(data, features, states, fc, animate) {
-  const still = REDUCE || !animate;
-  const c = data.canopy, p = data.place, ln = data.lines, t = TEXT.trees.tabs, index = new Map(features.map((f, j) => [f, j]));
-  const effects = Object.values(c.model || {}).filter(e => e.seeds).map(e => e.mean);
-  const roads = (data.choices || []).find(r => r.key === "roads + street canopy");
-  const rt = ln.road_trees_by_state || {};
-  document.querySelector("#trees-lead").innerHTML = T("trees.lead", {
-    roads: roads ? signedPct(roads.gain) : pending(),
-    held: roads && have(roads.held_out) ? signedPct(roads.held_out) : pending(),
-    canopy_lo: effects.length ? signedPct(d3.min(effects)) : pending(),
-    canopy_hi: effects.length ? signedPct(d3.max(effects)) : pending(),
-    positive: or(rt.positive, fmt), tested: or(rt.tested, fmt), clear: or(rt.clear, fmt) });
-  const thousands = d => (d < 6 ? `${10 ** (d - 3)}k` : "1M");
-  const meters = d => (d >= 1000 ? `${+(d / 1000).toFixed(1)} km` : `${Math.round(d)} m`);
-  // density, customers and road per customer span orders of magnitude: mapped by their logarithm, shown in plain numbers
-  const views = {
-    trees: { color: "green", values: c.pct, domain: [0, 70], ticks: [0, 35, 70], tick: d => d + "%", show: d => d + "%" },
-    homes: { color: "purple", values: p.homes, domain: [0, 0.6], ticks: [0, 0.2, 0.4, 0.6], tick: pct, show: pct },
-    density: { color: "magenta", values: p.density.map(Math.log10), raw: p.density, domain: [0, 3], ticks: [0, 1, 2, 3],
-      tick: d => fmt(10 ** d), show: fmt },
-    customers: { color: "blue", values: p.customers.map(Math.log10), raw: p.customers, domain: [3, 6], ticks: [3, 4, 5, 6],
-      tick: thousands, show: fmt },
-    roads: { color: "purple", values: ln.road_m.map(Math.log10), raw: ln.road_m, domain: [Math.log10(30), Math.log10(2000)],
-      ticks: [30, 100, 300, 1000].map(Math.log10), tick: d => meters(Math.round(10 ** d)), show: meters },
-    road_trees: { color: "green", values: ln.road_treed, domain: [0, 0.5], ticks: [0, 0.25, 0.5],
-      tick: d => (d === 0.5 ? "50%+" : pct(d)), show: pct },
-    coop: { color: "blue", values: ln.coop, domain: [0, 1], ticks: [0, 0.5, 1], tick: pct, show: pct },
-  };
-  // right map: storm hit rate, or new outages ÷ what weather and size predict (log2), hatched where barely tracked
-  const DIVERGING = { light: ["#184f95", "#6da7ec", "#efeee9", "#f2925f", "#9c3c16"],
-                      dark: ["#b7d3f6", "#3987e5", "#2e2d2a", "#eb6834", "#fbd2bf"] };
-  const diverging = () => DIVERGING[isDark() ? "dark" : "light"];
-  const times = d => ({ "-2": "¼×", "-1": "½×", 0: "1×", 1: "2×", 2: "4×" })[d];
-  const rights = {
-    hit: { colors: () => ramp("orange"), values: c.hit, domain: [0, 0.3], ticks: [0, 0.1, 0.2, 0.3],
-      tick: d => (d === 0.3 ? "30%+" : pct(d)), ok: () => true },
-    beyond: { colors: diverging, values: ln.beyond, domain: [-2, 2], ticks: [-2, -1, 0, 1, 2], tick: times,
-      ok: j => ln.tracked[j] },
-  };
-  const left = d3.select("#map-place"), right = d3.select("#map-hit");
-  [left, right].forEach(svg => {
-    svg.selectAll("*").remove();
-    d3.select(svg.node().parentNode).selectAll(".mlegend").remove();
-  });
-  hatch(right, "hatch-thin");
-  const scale = (colors, domain) => d3.scaleSequential(d3.interpolateRgbBasis(colors)).domain(domain).clamp(true);
-  const fillPlace = d => {
-    const v = views[placeTab], x = v.values[index.get(d)];
-    return x == null ? "var(--idle)" : scale(ramp(v.color), v.domain)(x);
-  };
-  const fillHit = d => {
-    const v = rights[hitTab], j = index.get(d);
-    return v.ok(j) ? scale(v.colors(), v.domain)(v.values[j]) : "url(#hatch-thin)";
-  };
-  const fit = fc;
-  const placed = countyMap(left, features, states, fit, 460, 290), hit = countyMap(right, features, states, fit, 460, 290);
-  placed.attr("fill", fillPlace);
-  hit.attr("fill", fillHit);
-  const keys = Object.fromEntries(Object.entries(views).map(([k, v]) => {
-    const g = left.append("g");
-    legend(g, 80, 318, 300, () => ramp(v.color), v.domain, v.ticks, v.tick, Tp(`trees.tabs.${k}.legend`));
-    return [k, g];
-  }));
-  const rightKeys = Object.fromEntries(Object.entries(rights).map(([k, v]) => {
-    const g = right.append("g");
-    legend(g, 80, 318, 300, v.colors, v.domain, v.ticks, v.tick, Tp(`trees.right.${k}.legend`));
-    return [k, g];
-  }));
-  // a compact legend under each map, shown on phones instead of the in-map one
-  const mini = svg => {
-    const box = d3.select(svg.node().parentNode).append("div").attr("class", "mlegend");
-    const lo = box.append("span"), bar = box.append("i"), hi = box.append("span");
-    return (colors, a, b) => { lo.text(a); hi.text(b); bar.style("background", `linear-gradient(to right, ${colors.join(",")})`); };
-  };
-  const miniLeft = mini(left), miniRight = mini(right);
-  const paintMini = () => {
-    const v = views[placeTab], h = rights[hitTab];
-    miniLeft(ramp(v.color), v.tick(v.domain[0]), v.tick(v.domain[1]));
-    miniRight(h.colors(), h.tick(h.domain[0]), h.tick(h.domain[1]));
-  };
-  // Pearson correlation between the two maps over every county with both values (log where noted)
-  const corr = () => {
-    const v = views[placeTab], h = rights[hitTab], xs = [], ys = [];
-    features.forEach((f, j) => {
-      if (v.values[j] == null || h.values[j] == null || !h.ok(j)) return;
-      xs.push(v.values[j]); ys.push(h.values[j]);
-    });
-    const mx = d3.mean(xs), my = d3.mean(ys);
-    return d3.sum(xs, (x, i) => (x - mx) * (ys[i] - my)) /
-      Math.sqrt(d3.sum(xs, x => (x - mx) ** 2) * d3.sum(ys, y => (y - my) ** 2));
-  };
-  repaint.push(() => { placed.attr("fill", fillPlace); hit.attr("fill", fillHit); paintMini(); });
-  const hitSwitch = document.querySelector("#hit-switch");
-  placePaint = fade => {
-    const tt = t[placeTab];
-    document.querySelector("#place-title").textContent = tt.title;
-    left.attr("aria-label", `${tt.title} by county`);
-    right.attr("aria-label", Tp(`trees.right.${hitTab}.label`));
-    document.querySelector("#place-r").innerHTML = T(`trees.right.${hitTab}.r`, { all: signed(corr()) });
-    document.querySelector("#trees-note").innerHTML = hitTab === "hit"
-      ? T("trees.note") : T("trees.right.beyond.note", { thin: or((data.scope || {}).thin, fmt) });
-    Object.entries(keys).forEach(([k, g]) => g.style("display", k === placeTab ? null : "none"));
-    Object.entries(rightKeys).forEach(([k, g]) => g.style("display", k === hitTab ? null : "none"));
-    paintMini();
-    (fade ? placed.transition().duration(450) : placed).attr("fill", fillPlace);
-    (fade ? hit.transition().duration(450) : hit).attr("fill", fillHit);
-    document.querySelectorAll("#place-tabs .tab").forEach(b => b.setAttribute("aria-selected", b.dataset.key === placeTab));
-    hitSwitch.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.key === hitTab));
-  };
-  const tabs = document.querySelector("#place-tabs");
-  if (!tabs.children.length) {
-    Object.values(TEXT.trees.groups).forEach(grp => {
-      const row = document.createElement("div"), label = document.createElement("span");
-      row.className = "tabgroup"; label.className = "tabgroup-label"; label.textContent = grp.label;
-      row.append(label);
-      grp.tabs.forEach(k => {
-        const b = document.createElement("button");
-        b.className = "tab"; b.setAttribute("role", "tab"); b.dataset.key = k; b.textContent = t[k].tab;
-        b.addEventListener("click", () => { placeTab = k; placePaint(!REDUCE); });
-        row.append(b);
-      });
-      tabs.append(row);
-    });
-  }
-  if (!hitSwitch.children.length) {
-    Object.keys(rights).forEach((k, i) => {
-      if (i) hitSwitch.append(" · ");
-      const b = document.createElement("button");
-      b.dataset.key = k; b.textContent = T(`trees.right.${k}.title`);
-      b.addEventListener("click", () => { hitTab = k; placePaint(!REDUCE); });
-      hitSwitch.append(b);
-    });
-  }
-  placePaint(false);
-  [placed, hit].forEach((sel, side) => {
-    const other = side ? placed : hit;
-    sel.on("pointermove", (e, d) => {
-      const j = index.get(d), v = views[placeTab], raw = v.raw ? v.raw[j] : v.values[j];
-      const value = raw == null ? "–" : v.show(raw);
-      other.classed("linked", o => o === d);
-      const tip = hitTab === "hit" ? T("trees.tip", { label: t[placeTab].tip, value, hit: pct(c.hit[j]) })
-        : ln.tracked[j] ? T("trees.right.beyond.tip", { label: t[placeTab].tip, value,
-          beyond: d3.format(".1f")(2 ** ln.beyond[j]) + "×" })
-        : T("trees.right.beyond.tip_thin", { label: t[placeTab].tip, value });
-      showTip(e, `<b>${d.properties.name}, ${stateAbbr(d.properties.state)}</b>` + tip);
-    }).on("pointerleave", () => { other.classed("linked", false); hideTip(); });
-  });
-  if (still) return;
-  placed.attr("opacity", 0); hit.attr("opacity", 0);
-  onEnter(document.querySelector("#trees"), () => {
-    placed.transition().delay(200).duration(700).attr("opacity", 1);
-    hit.transition().delay(800).duration(700).attr("opacity", 1);
-  });
-}
+})();
+</script>
+<script>
+"use strict";
+// Alerts up now: the counties at a level in the newest forecast, by state (was usa/outlook.html)
+(async () => {
+  const [info, L] = await Promise.all([USA.data("counties.json"), USA.live()]);
+  const C = info.counties, [el, hi] = L.levels;
+  const lvOf = (id, p) => C[id] && !C[id].unreliable ? USA.levelOf(p, L.levels) : null;
+  const up = L.latest.counties.map(([id, p]) => ({ id, p, lv: lvOf(id, p) })).filter(r => r.lv);
+  const nHi = up.filter(r => r.lv === hi).length;
+  document.getElementById("up-title").textContent = up.length
+    ? `${up.length} ${up.length === 1 ? "county" : "counties"} on alert now` : "No counties on alert now";
+  document.getElementById("up-lead").textContent = up.length
+    ? `${nHi} at ${hi.name}, ${up.length - nHi} at ${el.name}, for new outages ${USA.windowText(L.latest, "America/Chicago")}.`
+    : `Nothing at ${el.name} (${USA.pct(el.chance)}) or above for ${USA.windowText(L.latest, "America/Chicago")}.`;
+  const byState = d3.groups(up, r => C[r.id].s).sort((a, b) => b[1].length - a[1].length);
+  const t = document.getElementById("up-states");
+  t.querySelector("tbody").innerHTML = byState.map(([s, rs]) => `<tr><td>${s}</td>
+    <td class="n">${rs.filter(r => r.lv === hi).length}</td><td class="n">${rs.filter(r => r.lv === el).length}</td>
+    <td>${rs.sort((a, b) => b.p - a.p).map(r => `<a href="${USA.countyUrl(r.id)}">${USA.esc(C[r.id].n)}</a>`).join(", ")}</td></tr>`).join("");
+  t.hidden = !up.length;
+  document.getElementById("up-img").href = `${USA.LIVE}/usa/outlook.svg`;
+})();
 </script>
 </body>
 </html>

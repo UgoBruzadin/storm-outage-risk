@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About · Storm Outage Risk</title>
+<meta name="description" content="Storm Outage Risk is a project by Ugo Bruzadin Nunes, a data scientist in St. Louis.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
+<script>try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<link rel="stylesheet" href="usa/usa.css">
+<script data-goatcounter="https://ugonunes.goatcounter.com/count"
+        async src="https://gc.zgo.at/count.js"></script>
+</head>
+<body>
+<header class="bar">
+  <a class="home" href="./">Storm Outage Risk</a>
+  <nav>
+    <a href="./">Live</a>
+    <a href="track-record.html">Track record</a>
+    <a href="replays.html">Storm replays</a>
+    <a href="how-it-works.html">How it works</a>
+    <a href="about.html" aria-current="page">About</a>
+  </nav>
+  <button class="theme" type="button" aria-label="Switch light or dark mode"></button>
+</header>
+
+<main>
+  <section class="about">
+    <h1>About</h1>
+    <p class="lead">I'm Ugo Bruzadin Nunes, a data scientist in St. Louis.</p>
+    <p>I have a PhD in cognitive neuroscience from Southern Illinois University Carbondale. Before this project I
+      was a data scientist and ML researcher at Alljoined, where I led R&amp;D on EEG foundation models and built
+      the data pipeline behind the published Alljoined-1.6M dataset. I now advise NeuroLeap on the assessments and
+      scoring behind a pediatric screening product.</p>
+    <p>This project started with a hunch that trees along roads could help explain why the same storm knocks out power in one
+      county and not the next. Testing that meant building the whole thing: a warehouse of every county-hour since
+      2020, a model that only sees what was known at the time, and checks for the ways it could fool me. It grew
+      from Missouri and Illinois to the lower 48, and then into a forecast that runs every hour.</p>
+    <p>I built it with Claude Code (Anthropic), which wrote most of the code under my direction.</p>
+    <p><a href="https://www.linkedin.com/in/ugonunes">LinkedIn</a> · <a href="https://github.com/UgoBruzadin">GitHub</a> ·
+      <a href="https://ugobruzadin.github.io/portfolio/">Other projects</a></p>
+  </section>
+
+  <section class="about">
+    <h2>The project</h2>
+    <dl class="about-facts">
+      <dt>What</dt><dd>The chance of a new power outage in every county of the lower 48, for the next few hours, every hour</dd>
+      <dt>Result</dt><dd>On 2025, two hours ahead, 4.7 times the score of NWS warnings plus SPC outlooks (PR-AUC, 95% range 4.2 to 5.3)</dd>
+      <dt>Stack</dt><dd>Python, SQL, dbt, DuckDB, XGBoost, GeoPandas, d3</dd>
+      <dt>Code</dt><dd><a href="https://github.com/UgoBruzadin/storm-outage-risk">github.com/UgoBruzadin/storm-outage-risk</a></dd>
+      <dt>Forecasts</dt><dd><a href="https://huggingface.co/datasets/UgoNunes/storm-outage-live">Every forecast, hour by hour</a> (Hugging Face)</dd>
+      <dt>Write-up</dt><dd><a href="writeup/">The full write-up</a>, with every experiment</dd>
+      <dt>Data</dt><dd>DOE / ORNL EAGLE-I, NOAA HRRR (AWS archive; Open-Meteo for the Missouri + Illinois blind test),
+        NOAA Storm Events, NWS and SPC via the Iowa Environmental Mesonet, USFS / NLCD Tree Canopy, U.S. Census Bureau
+        (ACS, TIGER roads), USDA NRCS SSURGO, FEMA National Flood Hazard Layer, EIA-861</dd>
+    </dl>
+  </section>
+
+  <p class="disclaimer">Experimental research forecast. Not from any utility or the National Weather Service: don't
+    use it for safety decisions.</p>
+</main>
+
+<script>
+"use strict";
+// the theme button (as usa.js's USA.theme, without loading the map code)
+(() => {
+  const b = document.querySelector(".theme");
+  const dark = () => (document.documentElement.dataset.theme ||
+    (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")) === "dark";
+  const paint = () => { b.textContent = dark() ? "☀" : "☾"; b.setAttribute("aria-label", dark() ? "Switch to light mode" : "Switch to dark mode"); };
+  b.onclick = () => {
+    document.documentElement.dataset.theme = dark() ? "light" : "dark";
+    try { localStorage.setItem("theme", document.documentElement.dataset.theme); } catch (e) { /* private window */ }
+    paint();
+  };
+  paint();
+})();
+</script>
+</body>
+</html>

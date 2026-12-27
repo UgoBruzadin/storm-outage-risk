@@ -159,3 +159,16 @@ td { vertical-align: top; }
   .bar { flex-wrap: wrap; row-gap: 6px; }
   .bar nav { order: 3; width: 100%; gap: 14px; }
 }
+
+/* the footer every page shares */
+.foot { border-top: 1px solid var(--line); margin-top: 40px; padding-top: 16px; font-size: .88rem; color: var(--ink-2); }
+.disclaimer + .foot { margin-top: 0; border-top: 0; padding-top: 4px; }
+code { font: .88em ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--grid); padding: 1px 5px; border-radius: 4px; }
+
+/* About */
+.about { max-width: 720px; }
+.about p { margin: 0 0 14px; }
+.about-facts { display: grid; grid-template-columns: max-content 1fr; gap: 8px 22px; margin: 0; font-size: .96rem; }
+.about-facts dt { color: var(--muted); }
+.about-facts dd { margin: 0; }
+.prose { max-width: 70ch; }

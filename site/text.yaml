@@ -14,8 +14,8 @@
 # DRAFT for the whole-country page (branch site-usa). Plan and open decisions: docs/site-usa-plan.md.
 
 nav:
-  home: "⚡ Storm Outage Risk"          # site name: open decision 1 in docs/site-usa-plan.md
-  app: "← Live forecast"               # back to the USA app (site/usa/)
+  home: Storm Outage Risk
+  app: Live
   portfolio: Portfolio
   code_on_github: GitHub
   writeup: Full write-up
@@ -27,8 +27,14 @@ common:
   pending: "[pending]"
   none: none
 
+intro:
+  title: How it works
+  lead: >-
+    How the forecast was built and tested, roughly in the order I worked through it. Every result here is from 2025,
+    a year the model never trained on. The full write-up has every experiment, including the ones that didn't work.
+
 storm:
-  menu: A 2025 storm                   # the name in the side dots' tooltip
+  menu: A 2025 storm                   # the name in the contents list (how-it-works.html)
   kicker: 16–17 May 2025 · the lower 48
   title: Which US counties could lose power in the next few hours?
   # {counties}: counties the model forecasts (those in the outage records)
@@ -116,7 +122,7 @@ data:
   tests: "{n} automated data tests"
 
 traps:
-  menu: Three traps
+  menu: Three mistakes
   kicker: Pitfalls
   title: Three mistakes that made the model look better than it was.
   gaps:
@@ -285,7 +291,7 @@ misses:
     thunderstorm (storm energy, or a severe-thunderstorm or tornado warning), or neither.
 
 ranges:
-  menu: Trust
+  menu: Can you trust the percentages?
   kicker: Can you trust the percentages?
   # {p}, {observed}: a typical prediction, and how often an outage followed
   title: "When the model says {p}, an outage follows about {observed} of the time."
@@ -386,7 +392,7 @@ holds:
         of hours in which the tracker shows anyone out in the county.
 
 trees:
-  menu: Trees
+  menu: Trees along roads
   kicker: The hunch that started it
   title: Trees along roads help the forecast in some states.
   # {roads}, {held}: gain from roads + trees along them as model inputs, 2024, all counties and held-out counties;
@@ -522,6 +528,29 @@ live:
   tip: "**{name}**{p} chance of a new outage (forecast runs: {low}–{high})"
   map_label: Chance of a new outage by county in the coming 6-hour window, Missouri and Illinois
 
+built:
+  menu: How it's built
+  kicker: The system
+  title: How it's built
+  lead: >-
+    One warehouse holds every county-hour from 2020 to 2025. The live job recomputes the model's inputs in Python, and
+    a parity check confirms they match what the warehouse's SQL gives for the same hours.
+  steps:
+    - title: Ingest
+      text: Python jobs pull outage records, HRRR weather and forecasts, warnings, outlooks and place data from public archives.
+    - title: Warehouse
+      text: dbt models in DuckDB join them into one row per county-hour, 162 million rows, checked by 61 data tests.
+    - title: Train
+      text: XGBoost on 2020–2023. Every choice was made on 2024, then the model was refit on 2020–2024 and tested once on 2025.
+    - title: Check
+      text: Ranges from resampling storm days, an audit for look-ahead and leakage, and tests on other years and unseen counties.
+    - title: Freeze
+      text: Each live model is frozen at a git tag, so it can't change while it's being tested.
+    - title: Run hourly
+      text: A job runs both models on the newest HRRR runs and saves every forecast in public before the weather happens.
+  note: >-
+    Python, SQL, dbt, DuckDB, XGBoost, GeoPandas and d3. The code, the tests and the experiment log are on GitHub.
+
 end:
   menu: What's next
   kicker: What's next
@@ -534,14 +563,13 @@ end:
     - title: A live feed for the country
       text: >-
         Since 2 December 2026 the whole-country model (frozen at tag live-usa-v1) forecasts every county each hour
-        from the latest HRRR runs, while the two-state test stays frozen. The scorecard logs each of its alerts as it
-        goes out, to be graded when the outage records come out.
+        from the latest HRRR runs, while the two-state test stays frozen. The track record logs each of its alerts
+        as it goes out, to be graded when the outage records come out.
     - title: A map for anyone
       text: >-
         Search a county or ZIP code for its chance right now, what's raising it, and how the alerts did there in 2025,
         then follow its alert feed. Next: notifications straight to your phone.
-  app: Open the live forecast
-  dashboard: Open the dashboard
+  app: Open the live map
   writeup: Read the full write-up
   code: Code on GitHub
   portfolio: See my other projects

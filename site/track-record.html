@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Track record · Storm Outage Risk</title>
+<meta name="description" content="The blind test of a frozen outage model, every alert sent so far, and 2025 replayed: how often an alert was followed by a power outage.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
+<script>try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<link rel="stylesheet" href="usa/usa.css">
+<script data-goatcounter="https://ugonunes.goatcounter.com/count"
+        async src="https://gc.zgo.at/count.js"></script>
+</head>
+<body>
+<header class="bar">
+  <a class="home" href="./">Storm Outage Risk</a>
+  <nav>
+    <a href="./">Live</a>
+    <a href="track-record.html" aria-current="page">Track record</a>
+    <a href="replays.html">Storm replays</a>
+    <a href="how-it-works.html">How it works</a>
+    <a href="about.html">About</a>
+  </nav>
+  <button class="theme" type="button" aria-label="Switch light or dark mode"></button>
+</header>
+
+<main>
+  <section>
+    <h1>Track record</h1>
+    <p class="lead">Two ways to check the forecast on storms it hadn't seen: a model frozen before the weather it
+      forecasts, and a full year it never trained on.</p>
+  </section>
+
+  <section id="blind-test">
+    <h2>The blind test</h2>
+    <p class="prose">On November 1, 2026 I froze a model for Missouri and Illinois (git tag <code>live-v1.1</code>) and started
+      running it every hour. Each forecast is saved in public before the weather happens. When DOE publishes its
+      EAGLE-I outage records for 2026, every forecast gets graded against what actually happened, next to NWS
+      warnings plus SPC outlooks. On 2025, which it never trained on, this model scored 2.2 times the official
+      warnings.</p>
+    <div class="live">
+      <div>
+        <svg class="map" id="bt-map" style="max-height:460px" role="img" aria-label="Missouri and Illinois: each county's chance of a new outage in the newest blind-test forecast"></svg>
+        <div class="legend" id="bt-legend"></div>
+      </div>
+      <aside class="card">
+        <p class="kicker">Highest chances in the newest forecast</p>
+        <ul class="top" id="bt-top"></ul>
+        <p class="note" id="bt-when">Loading the newest forecast…</p>
+      </aside>
+    </div>
+    <p class="note">The hourly job was down from December 8 to December 26, 2026, while the forecasts moved off
+      GitHub, so those hours have no forecast. <a href="https://huggingface.co/datasets/UgoNunes/storm-outage-live">Every
+      saved forecast</a> is public, hour by hour.</p>
+  </section>
+
+  <section>
+    <h2>Alerts sent so far</h2>
+    <p class="lead" id="live-lead">Loading the alert log…</p>
+    <div class="tiles" id="live-tiles"></div>
+    <div class="scroll"><table id="live-table" hidden><thead><tr><th>Forecast hour (UTC)</th><th>County</th><th>Level</th><th class="n">Chance</th></tr></thead><tbody></tbody></table></div>
+    <p class="note">Live alerts are graded once outage reports for those hours are in. EAGLE-I, the outage record the
+      model was trained and tested on, is published months after the fact, so the live column fills in later; until
+      then the 2025 replay below is the record.</p>
+  </section>
+
+  <section>
+    <h2>2025, replayed</h2>
+    <p class="lead">The live model's twin, trained on 2020–2024 only, run on every hour of 2025 with the live alert
+      rule: an alert when a county reaches a level, once per storm. "Warnings + outlook" is what the National Weather
+      Service and the Storm Prediction Center said, given the same number of alert hours, so both get the same
+      budget.</p>
+    <div class="tabs" id="lv-tabs"></div>
+    <div class="tiles" id="tiles"></div>
+
+    <h3 style="margin-top:28px">Month by month: new outages, and how many had an alert first</h3>
+    <svg class="chart" id="months" role="img" aria-label="New outages each month of 2025, with the share alerted by the model and by warnings + outlook"></svg>
+    <div class="legend"><span><i style="background:var(--grid)"></i>new outages</span><span><i style="background:var(--c4)"></i>alerted by the model</span><span><i style="background:var(--accent)"></i>alerted by warnings + outlook</span></div>
+
+    <h3 style="margin-top:28px">State by state (<span class="lv-name"></span> alerts)</h3>
+    <div class="scroll"><table id="states"><thead><tr>
+      <th data-sort="state">State</th><th class="n" data-sort="counties">Counties</th><th class="n" data-sort="alerts">Alerts</th>
+      <th class="n" data-sort="hit">Followed by an outage</th><th class="n" data-sort="outages">New outages</th>
+      <th class="n" data-sort="caught">Alerted first</th><th class="n" data-sort="official_caught">Warnings + outlook</th>
+    </tr></thead><tbody></tbody></table></div>
+    <p class="note">States with under 50 new outages in 2025 are shown, but their shares swing a lot from one storm. A
+      new outage is one reaching 5% of a county's customers after a day with none.</p>
+  </section>
+
+  <p class="disclaimer">Experimental research forecast. Not from your utility or the National Weather Service.</p>
+<footer class="foot">
+  <p>Built by <a href="about.html">Ugo Bruzadin Nunes</a>. The code is on <a href="https://github.com/UgoBruzadin/storm-outage-risk">GitHub</a>, and every forecast is saved on <a href="https://huggingface.co/datasets/UgoNunes/storm-outage-live">Hugging Face</a>.</p>
+</footer>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="usa/usa.js"></script>
+<script>
+"use strict";
+(async () => {
+  USA.theme(document.querySelector(".theme"));
+  const [rec, info] = await Promise.all([USA.data("record.json"), USA.data("counties.json")]);
+  const C = info.counties;
+  const p = v => v == null ? "–" : `${Math.round(v * 100)}%`;
+
+  // ----- live -----
+  try {
+    const r = await fetch(`${USA.LIVE}/usa/alerts_log.csv`, { cache: "no-cache" });
+    if (!r.ok) throw new Error(r.status);
+    const rows = d3.csvParse(await r.text());
+    const since = rows.length ? rows[0].decision_hour.slice(0, 10) : null;
+    const now = Date.now(), day = 864e5;
+    const inDays = n => rows.filter(x => now - USA.parseIso(x.decision_hour) < n * day);
+    const by = (rs, lv) => rs.filter(x => x.level === lv).length;
+    document.getElementById("live-lead").textContent = rows.length
+      ? `${rows.length.toLocaleString()} alerts sent since ${since}.` : "No alerts sent yet.";
+    document.getElementById("live-tiles").innerHTML = [["last 24 hours", 1], ["last 7 days", 7], ["last 30 days", 30]]
+      .map(([k, n]) => { const rs = inDays(n); return `<div class="tile"><div class="v">${rs.length}</div><div class="k">alerts, ${k}</div>
+        <div class="vs">${by(rs, "High")} High · ${by(rs, "Elevated")} Elevated</div></div>`; }).join("");
+    const t = document.getElementById("live-table");
+    t.querySelector("tbody").innerHTML = rows.slice(-25).reverse().map(x => {
+      const c = C[x.region];
+      return `<tr><td>${x.decision_hour.replace("T", " ").replace(":00Z", "")}</td><td><a href="${USA.countyUrl(x.region)}">${c ? `${USA.esc(c.n)}, ${c.s}` : x.region}</a></td>
+        <td>${x.level}</td><td class="n">${p(+x.chance)}</td></tr>`; }).join("");
+    t.hidden = !rows.length;
+  } catch (e) {
+    document.getElementById("live-lead").textContent = "The live alert log couldn't be loaded right now. The 2025 replay below still works.";
+  }
+
+  // ----- 2025 -----
+  const tabs = document.getElementById("lv-tabs");
+  tabs.innerHTML = rec.levels.map((lv, i) => `<button type="button" aria-pressed="${i === 0}" data-i="${i}">${lv.name} (${p(lv.chance)}+)</button>`).join("");
+  const tiles = i => {
+    const lv = rec.levels[i], m = lv.model, o = lv.official;
+    document.getElementById("tiles").innerHTML = `
+      <div class="tile"><div class="v">${m.per_county}</div><div class="k">alerts a year, average county</div><div class="vs">${m.alerts.toLocaleString()} in all, ${rec.counties.toLocaleString()} counties</div></div>
+      <div class="tile"><div class="v">${p(m.hit)}</div><div class="k">followed by an outage</div><div class="vs">warnings + outlook: ${p(o.hit)}</div></div>
+      <div class="tile"><div class="v">${p(m.caught)}</div><div class="k">of ${m.outages.toLocaleString()} new outages had an alert first</div><div class="vs">warnings + outlook: ${p(o.caught)}</div></div>
+      <div class="tile"><div class="v">${m.warning_h} h</div><div class="k">median warning before an outage</div><div class="vs">warnings + outlook: ${o.warning_h} h</div></div>`;
+    tabs.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.i === i));
+  };
+  tabs.onclick = e => { const b = e.target.closest("button"); if (b) tiles(+b.dataset.i); };
+  tiles(0);
+  document.querySelectorAll(".lv-name").forEach(s => s.textContent = rec.levels[0].name);
+
+  // month chart: a gray bar of new outages, two bars inside it
+  const svg = d3.select("#months"), W = 900, H = 260, M = { t: 10, r: 10, b: 26, l: 44 };
+  svg.attr("viewBox", `0 0 ${W} ${H}`);
+  const names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const x = d3.scaleBand(rec.months.map(d => d.month), [M.l, W - M.r]).padding(.18);
+  const y = d3.scaleLinear([0, d3.max(rec.months, d => d.outages)], [H - M.b, M.t]).nice();
+  svg.append("g").attr("class", "axis").attr("transform", `translate(0,${H - M.b})`).call(d3.axisBottom(x).tickFormat(m => names[m - 1]).tickSizeOuter(0));
+  svg.append("g").attr("class", "axis").attr("transform", `translate(${M.l},0)`).call(d3.axisLeft(y).ticks(5).tickSizeOuter(0)).call(g => g.select(".domain").remove());
+  const g = svg.append("g").selectAll("g").data(rec.months).join("g");
+  g.append("rect").attr("x", d => x(d.month)).attr("width", x.bandwidth()).attr("y", d => y(d.outages)).attr("height", d => y(0) - y(d.outages)).style("fill", "var(--grid)");
+  const bw = x.bandwidth() / 2 - 3;
+  g.append("rect").attr("x", d => x(d.month) + 2).attr("width", bw).attr("y", d => y(d.caught)).attr("height", d => y(0) - y(d.caught)).style("fill", "var(--c4)");
+  g.append("rect").attr("x", d => x(d.month) + bw + 4).attr("width", bw).attr("y", d => y(d.official_caught)).attr("height", d => y(0) - y(d.official_caught)).style("fill", "var(--accent)");
+  g.append("title").text(d => `${names[d.month - 1]}: ${d.outages} new outages; model alerted ${d.caught} (${p(d.caught / d.outages)}), warnings + outlook ${d.official_caught} (${p(d.official_caught / d.outages)}). ${d.alerts} alerts, ${d.hits} followed by an outage.`);
+
+  // states
+  let key = "state", dir = 1;
+  const body = document.querySelector("#states tbody");
+  const draw = () => {
+    const rows = rec.states.slice().sort((a, b) => {
+      const va = a[key] ?? -1, vb = b[key] ?? -1;
+      return (typeof va === "string" ? va.localeCompare(vb) : va - vb) * dir;
+    });
+    body.innerHTML = rows.map(s => `<tr${s.outages < 50 ? ' style="color:var(--muted)"' : ""}><td>${s.state}</td><td class="n">${s.counties}</td><td class="n">${s.alerts.toLocaleString()}</td>
+      <td class="n">${p(s.hit)}</td><td class="n">${s.outages.toLocaleString()}</td><td class="n">${p(s.caught)}</td><td class="n">${p(s.official_caught)}</td></tr>`).join("");
+  };
+  document.querySelectorAll("#states th[data-sort]").forEach(th => th.onclick = () => {
+    const k = th.dataset.sort; dir = k === key ? -dir : (k === "state" ? 1 : -1); key = k; draw();
+  });
+  draw();
+})();
+</script>
+<script>
+"use strict";
+// The blind test: the frozen Missouri + Illinois model's newest forecast (storm-outage-live latest.json)
+(async () => {
+  const [map, info] = await Promise.all([USA.data("map.json"), USA.data("counties.json")]);
+  const C = info.counties;
+  let latest;
+  try { latest = await fetch(`${USA.LIVE}/latest.json`, { cache: "no-cache" }).then(r => { if (!r.ok) throw 0; return r.json(); }); }
+  catch (e) { document.getElementById("bt-when").textContent = "The newest blind-test forecast couldn't be loaded right now."; return; }
+  let levels = [{ name: "Elevated", chance: 0.083 }, { name: "High", chance: 0.17 }];
+  try {
+    const cfg = await fetch(`${USA.LIVE}/alerts/config.json`, { cache: "no-cache" }).then(r => r.json());
+    const lv = cfg.levels && cfg.levels[latest.model_trained];
+    if (lv && lv.length) levels = lv.map(l => ({ name: l.label || l.name, chance: l.chance }));
+  } catch (e) { /* the fallback is config.json's levels for this model */ }
+  const two = new Set(["Missouri", "Illinois"]);
+  const sub = { counties: map.counties.filter(c => C[c.id] && (C[c.id].s === "MO" || C[c.id].s === "IL")),
+                states: map.states.filter(s => two.has(s.name)) };
+  const m = USA.drawMap(document.getElementById("bt-map"), sub, { width: 460, height: 420 });
+  const byId = new Map(latest.counties.map(([id, p, low, high]) => [id, { p, low, high }]));
+  m.counties.style("fill", f => USA.fill(byId.get(f.id)?.p, levels))
+    .on("click", (e, f) => C[f.id] && (location.href = USA.countyUrl(f.id)));
+  const tip = USA.tip();
+  m.counties.on("pointermove", (e, f) => { const c = C[f.id], v = byId.get(f.id);
+    if (!c) return tip.hide(); tip.show(e, `<b>${USA.esc(c.n)}, ${c.s}</b><br>${v ? USA.pct(v.p) : "no forecast"}`); })
+    .on("pointerleave", () => tip.hide());
+  document.getElementById("bt-legend").innerHTML = USA.legendItems(levels)
+    .map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join("");
+  document.getElementById("bt-top").innerHTML = latest.counties.slice().sort((a, b) => b[1] - a[1]).slice(0, 8)
+    .map(([id, p]) => `<li><a href="${USA.countyUrl(id)}">${C[id] ? USA.esc(C[id].n) + ", " + C[id].s : id}</a><b class="num">${USA.pct(p)}</b></li>`).join("");
+  document.getElementById("bt-when").textContent =
+    `Chance of a new outage ${USA.windowText(latest, "America/Chicago")}. Made ${USA.ago(latest.generated_at)}.`;
+})();
+</script>
+</body>
+</html>
