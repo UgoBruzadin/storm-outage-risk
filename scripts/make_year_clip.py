@@ -7,7 +7,7 @@ Each forecast alerts on its own riskiest 0.75% of county-hours, as on the pages.
 Writes site/assets/:
   year-2025.mp4         1200x630, for the portfolio card
   year-2025-square.mp4  1080x1080, for LinkedIn and Reddit
-  social.jpg            1200x630 link-preview card: the clip's last frame
+  year-2025.jpg         1200x630 still: the clip's last frame (the site's link card is make_usa_social.py)
 
 Usage: pixi run python scripts/make_year_clip.py [--stills]   (needs the warehouse, data/cache and ffmpeg)
 --stills writes a few frames to data/cache/clip_stills/ instead of the clips.
@@ -214,4 +214,4 @@ if __name__ == "__main__":
     c = YearClip(gdf, on, alerts, "wide")
     c.draw(len(c.days) - 1)
     c.end()
-    c.fig.savefig(OUT / "social.jpg", pil_kwargs={"quality": 90})
+    c.fig.savefig(OUT / "year-2025.jpg", pil_kwargs={"quality": 90})
