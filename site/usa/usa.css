@@ -172,3 +172,13 @@ code { font: .88em ui-monospace, SFMono-Regular, Menlo, monospace; background: v
 .about-facts dt { color: var(--muted); }
 .about-facts dd { margin: 0; }
 .prose { max-width: 70ch; }
+
+/* the front page's three cards under the map: each one a link to the page that backs it */
+.proof { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+.proof a { display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; transition: border-color .15s; }
+.proof a:hover, .proof a:focus-visible { border-color: var(--accent); }
+.proof .big { font-size: 1.9rem; font-weight: 750; letter-spacing: -.02em; line-height: 1.1; }
+.proof .sub { color: var(--ink-2); font-size: .93rem; line-height: 1.45; }
+.proof .go { color: var(--accent); font-size: .88rem; font-weight: 600; margin-top: auto; padding-top: 4px; }
+.proof .go::after { content: " →"; }

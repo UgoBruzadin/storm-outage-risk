@@ -66,6 +66,26 @@
     </div>
   </section>
 
+  <section class="proof" aria-label="How good is it?">
+    <a href="how-it-works.html#ladder">
+      <span class="big">4.7×</span>
+      <span class="sub">the official warnings' score at ranking which counties get a new outage, two hours ahead, on
+        2025: a year the model never trained on</span>
+      <span class="go">How it works</span>
+    </a>
+    <a href="track-record.html#blind-test">
+      <span class="big">Live since Nov 1</span>
+      <span class="sub">A frozen model forecasting Missouri and Illinois every hour, saved before the weather and graded
+        when the official outage records come out</span>
+      <span class="go">The blind test</span>
+    </a>
+    <a href="track-record.html">
+      <span class="big">3,089 counties</span>
+      <span class="sub">Every county in the lower 48 with outage records, every hour, from public data only</span>
+      <span class="go">Track record</span>
+    </a>
+  </section>
+
   <section id="alerts-now">
     <h2 id="up-title">Alerts up now</h2>
     <p class="lead" id="up-lead"></p>
@@ -76,18 +96,6 @@
       embed it.</p>
   </section>
 
-  <section id="how-good">
-    <h2>How good is it?</h2>
-    <p class="lead" id="pitch">I tested it on 2025, a year it never trained on. Two hours ahead, its ranking of which
-      counties would get a new outage scored 4.7 times as high as National Weather Service warnings plus Storm
-      Prediction Center outlooks (PR-AUC, 95% range 4.2 to 5.3). This is the alert rule the map uses, replayed on
-      2025:</p>
-    <div class="tiles" id="tiles"></div>
-    <p class="prose">The <a href="track-record.html">track record</a> has every alert by month and by state, and the blind test: a
-      Missouri and Illinois model I froze on November 1, 2026. Its forecasts are saved before the weather happens and
-      will be graded when the official 2026 outage records come out. <a href="how-it-works.html">How it works</a>
-      covers the data, the model, and three mistakes that made early versions look better than they were.</p>
-  </section>
 
   <p class="disclaimer">Experimental research forecast. Not from your utility or the National Weather Service: don't
     use it for safety decisions. Outage history: EAGLE-I (Oak Ridge National Laboratory). Weather: NOAA HRRR, NWS
@@ -103,8 +111,7 @@
 "use strict";
 (async () => {
   USA.theme(document.querySelector(".theme"));
-  const [map, info, L, rec] = await Promise.all([USA.data("map.json"), USA.data("counties.json"), USA.live(),
-    USA.data("record.json").catch(() => null)]);
+  const [map, info, L] = await Promise.all([USA.data("map.json"), USA.data("counties.json"), USA.live()]);
   const C = info.counties;
   USA.banner(document.getElementById("banner"), L);
 
@@ -184,19 +191,6 @@
     note.hidden = false;
   }
 
-  if (rec) {
-    const [el, hi] = rec.levels;
-    const p = v => `${Math.round(v * 100)}%`;
-    document.getElementById("tiles").innerHTML = `
-      <div class="tile"><div class="v">${el.model.per_county}</div><div class="k">${el.name} alerts a year in a typical county</div>
-        <div class="vs">${hi.model.per_county} at ${hi.name}</div></div>
-      <div class="tile"><div class="v">${p(el.model.hit)}</div><div class="k">of ${el.name} alerts were followed by an outage</div>
-        <div class="vs">warnings + outlook, same number of alert hours: ${p(el.official.hit)}</div></div>
-      <div class="tile"><div class="v">${p(el.model.caught)}</div><div class="k">of ${el.model.outages.toLocaleString()} new outages had an alert first</div>
-        <div class="vs">warnings + outlook: ${p(el.official.caught)}</div></div>
-      <div class="tile"><div class="v">${el.model.warning_h} h</div><div class="k">median warning before the outage began</div>
-        <div class="vs">warnings + outlook: ${el.official.warning_h} h</div></div>`;
-  }
 })();
 </script>
 <script>
