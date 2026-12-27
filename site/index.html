@@ -90,7 +90,7 @@
     <h2>How the alerts did in 2025</h2>
     <p class="lead" id="a25-lead">The map raises an alert when a county's chance gets high enough. I replayed that rule
       on every hour of 2025, a year the model never trained on, next to the official NWS warnings plus SPC outlooks.</p>
-    <div class="a25" id="a25"></div>
+    <div class="qcards" id="a25"></div>
   </section>
 
   <section id="alerts-now">
@@ -209,32 +209,21 @@
       ${p(lv.chance)}. I replayed that rule on every hour of 2025, a year the model never trained on, and gave the
       official NWS warnings plus SPC outlooks the same number of alert hours, so the two can be compared fairly.`;
     const n = v => v.toLocaleString();
-    // the difference from the official warnings, as a badge: up, down, or about the same
-    const badge = (kind, text) => `<span class="delta ${kind}">${kind === "up" ? "▲" : kind === "down" ? "▼" : "≈"} ${text}</span>`;
-    const pts = (a, b) => Math.round((a - b) * 100);
-    // two bars: this forecast and the official warnings, on the same scale
-    const meters = (a, b, fmt) => {
-      const max = Math.max(a, b);
-      const row = (who, v, color) => `<span class="m-row"><span class="m-who">${who}</span>` +
-        `<span class="m-track"><i style="width:${100 * v / max}%;background:${color}"></i></span><b>${fmt(v)}</b></span>`;
-      return `<span class="m-pair">${row("This forecast", a, "var(--c4)")}${row("Official warnings", b, "var(--accent)")}</span>`;
-    };
     const card = (q, sentence, pair, delta) => `<a href="track-record.html#year"><span class="q">${q}</span>
       <span class="say">${sentence}</span>${pair}${delta}</a>`;
-    const signed = v => `${v >= 0 ? "+" : ""}${v}`;
     document.getElementById("a25").innerHTML = [
       card("How often does it alert?",
         `In a typical county it sends <b>${m.per_county} alerts a year</b>. The official warnings send <b>${o.per_county}</b>.`,
-        meters(m.per_county, o.per_county, v => v),
-        badge("same", "About the same")),
+        USA.meters(m.per_county, o.per_county, v => v),
+        USA.alerts(m.per_county, o.per_county)),
       card("How often was an alert right?",
         `<b>${p(m.hit)}</b> of its alerts were followed by a new outage. For the official warnings, <b>${p(o.hit)}</b>.`,
-        meters(m.hit, o.hit, p),
-        badge(m.hit >= o.hit ? "up" : "down", `${signed(pts(m.hit, o.hit))} points`)),
+        USA.meters(m.hit, o.hit, p),
+        USA.points(m.hit, o.hit)),
       card("How many outages did it see coming?",
         `It alerted ahead of <b>${p(m.caught)}</b> of 2025's ${n(m.outages)} new outages. The official warnings, <b>${p(o.caught)}</b>.`,
-        meters(m.caught, o.caught, p),
-        badge(m.caught >= o.caught ? "up" : "down", `${signed(pts(m.caught, o.caught))} points`)),
+        USA.meters(m.caught, o.caught, p),
+        USA.points(m.caught, o.caught)),
     ].join("");
   }
 })();

@@ -183,15 +183,15 @@ code { font: .88em ui-monospace, SFMono-Regular, Menlo, monospace; background: v
 .proof .go { color: var(--accent); font-size: .88rem; font-weight: 600; margin-top: auto; padding-top: 4px; }
 .proof .go::after { content: " →"; }
 
-/* the front page's 2025 alert record: a question, one sentence with the numbers, and the difference from the
-   official warnings as a badge */
-.a25 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
-.a25 a { display: flex; flex-direction: column; gap: 8px; text-decoration: none; color: var(--ink); background: var(--surface);
+/* question cards (front page, track record, replays): a question, one sentence with the numbers, two bars and the
+   difference from the official warnings as a badge */
+.qcards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.qcards > a, .qcards > button, .qcards > div { display: flex; flex-direction: column; gap: 8px; text-decoration: none; color: var(--ink); background: var(--surface);
   border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; transition: border-color .15s; }
-.a25 a:hover, .a25 a:focus-visible { border-color: var(--accent); }
-.a25 .q { font-size: .82rem; font-weight: 700; letter-spacing: .02em; color: var(--muted); }
-.a25 .say { font-size: 1rem; line-height: 1.45; color: var(--ink-2); }
-.a25 .say b { color: var(--ink); font-size: 1.15em; }
+.qcards > a:hover, .qcards > a:focus-visible, .qcards > button:hover { border-color: var(--accent); }
+.qcards .q { font-size: .82rem; font-weight: 700; letter-spacing: .02em; color: var(--muted); }
+.qcards .say { font-size: 1rem; line-height: 1.45; color: var(--ink-2); }
+.qcards .say b { color: var(--ink); font-size: 1.15em; }
 .delta { align-self: flex-start; margin-top: auto; font-size: .82rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
 .delta.up { color: var(--green); background: color-mix(in srgb, var(--green) 13%, transparent); }
 .delta.down { color: var(--elevated); background: color-mix(in srgb, var(--elevated) 13%, transparent); }
@@ -201,3 +201,23 @@ code { font: .88em ui-monospace, SFMono-Regular, Menlo, monospace; background: v
 .m-row b { text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; }
 .m-track { height: 9px; background: var(--grid); border-radius: 5px; overflow: hidden; }
 .m-track i { display: block; height: 100%; border-radius: 5px; }
+.qcards > button { font: inherit; text-align: left; cursor: pointer; width: 100%; }
+.qcards > button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+
+/* Storm replays: the map on the left, the five storms as cards on the right, all on one screen */
+.replay h1 { font-size: clamp(1.6rem, 3.4vw, 2.3rem); margin-bottom: 6px; }
+.replay .lead { margin-bottom: 14px; max-width: 80ch; font-size: 1rem; }
+.replay-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 350px); gap: 22px; align-items: start; }
+.replay-map .player { margin: 0 0 6px; }
+.replay-map .map { display: block; width: 100%; max-height: calc(100svh - 330px); }
+.replay-map .note { margin-top: 6px; }
+.storms { grid-template-columns: 1fr; gap: 8px; }
+.storms > button { gap: 5px; padding: 9px 13px; }
+.storms .top-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.storms .q { color: var(--ink); font-size: .84rem; line-height: 1.3; }
+.storms .delta { margin-top: 0; flex: none; font-size: .74rem; padding: 2px 7px; }
+.storms .say { font-size: .8rem; line-height: 1.35; }
+.storms .m-row { font-size: .72rem; grid-template-columns: 8.6em 1fr 2.8em; }
+.storms .m-pair { gap: 3px; }
+.storm-cap { margin: 0 0 8px; font-size: .78rem; }
+@media (max-width: 900px) { .replay-grid { grid-template-columns: 1fr; } .replay-map .map { max-height: none; } }

@@ -251,6 +251,29 @@ const USA = (() => {
     } else el.hidden = true;
   }
 
+  // ---------- this forecast against the official warnings (the front page, track record and replays cards) ----------
+  // two bars on one scale: this forecast, then the official warnings
+  function meters(a, b, fmt) {
+    const max = Math.max(a, b) || 1;
+    const row = (who, v, color) => `<span class="m-row"><span class="m-who">${who}</span>` +
+      `<span class="m-track"><i style="width:${100 * v / max}%;background:${color}"></i></span><b>${fmt(v)}</b></span>`;
+    return `<span class="m-pair">${row("This forecast", a, "var(--c4)")}${row("Official warnings", b, "var(--accent)")}</span>`;
+  }
+  // the difference as a badge: kind "up", "down" or "same"
+  const badge = (kind, text) =>
+    `<span class="delta ${kind}">${kind === "up" ? "▲" : kind === "down" ? "▼" : "≈"} ${text}</span>`;
+  // two alert counts: within 10% reads "about the same"; otherwise more or fewer, in gray (neither is better in itself)
+  function alerts(a, b) {
+    const r = a / b - 1;
+    if (Math.abs(r) < 0.1) return badge("same", "About the same");
+    return `<span class="delta same">${r > 0 ? "▲" : "▼"} ${Math.round(Math.abs(r) * 100)}% ${r > 0 ? "more" : "fewer"} alerts</span>`;
+  }
+  // two shares (0-1) apart, in percentage points, as a badge
+  function points(a, b) {
+    const d = Math.round((a - b) * 100);
+    return d === 0 ? badge("same", "Same") : badge(d > 0 ? "up" : "down", `${d > 0 ? "+" : ""}${d} points`);
+  }
+
   return { ROOT, LIVE, data, live, history, levelOf, fill, legendItems, pct, slug, countyUrl, feedUrl, windowText, ago,
-    parseIso, drawMap, tip, search, card, theme, banner, esc };
+    parseIso, drawMap, tip, search, card, theme, banner, esc, meters, badge, points, alerts };
 })();

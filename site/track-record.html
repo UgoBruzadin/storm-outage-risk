@@ -71,7 +71,7 @@
       Service and the Storm Prediction Center said, given the same number of alert hours, so both get the same
       budget.</p>
     <div class="tabs" id="lv-tabs"></div>
-    <div class="tiles" id="tiles"></div>
+    <div class="qcards" id="tiles"></div>
     <p class="note">By design the forecast looks at most 8 hours ahead (the 6 hours starting 2 hours after each
       forecast), so how far ahead its alerts come isn't compared with outlooks issued a day or more ahead.</p>
 
@@ -134,11 +134,21 @@
   tabs.innerHTML = rec.levels.map((lv, i) => `<button type="button" aria-pressed="${i === 0}" data-i="${i}">${lv.name} (${p(lv.chance)}+)</button>`).join("");
   const tiles = i => {
     const lv = rec.levels[i], m = lv.model, o = lv.official;
-    document.getElementById("tiles").innerHTML = `
-      <div class="tile"><div class="v">${m.per_county}</div><div class="k">alerts a year, average county</div><div class="vs">${m.alerts.toLocaleString()} in all, ${rec.counties.toLocaleString()} counties</div></div>
-      <div class="tile"><div class="v">${p(m.hit)}</div><div class="k">followed by an outage</div><div class="vs">warnings + outlook: ${p(o.hit)}</div></div>
-      <div class="tile"><div class="v">${p(m.caught)}</div><div class="k">of ${m.outages.toLocaleString()} new outages had an alert first</div><div class="vs">warnings + outlook: ${p(o.caught)}</div></div>
-`;
+    const card = (q, sentence, pair, delta) => `<div><span class="q">${q}</span>
+      <span class="say">${sentence}</span>${pair}${delta}</div>`;
+    document.getElementById("tiles").innerHTML = [
+      card("How often does it alert?",
+        `In a typical county it sent <b>${m.per_county} ${lv.name} alerts</b> in 2025 (${m.alerts.toLocaleString()} across
+        ${rec.counties.toLocaleString()} counties). The official warnings: <b>${o.per_county}</b>.`,
+        USA.meters(m.per_county, o.per_county, v => v), USA.alerts(m.per_county, o.per_county)),
+      card("How often was an alert right?",
+        `<b>${p(m.hit)}</b> of its ${lv.name} alerts were followed by a new outage. For the official warnings, <b>${p(o.hit)}</b>.`,
+        USA.meters(m.hit, o.hit, p), USA.points(m.hit, o.hit)),
+      card("How many outages did it see coming?",
+        `It alerted ahead of <b>${p(m.caught)}</b> of 2025's ${m.outages.toLocaleString()} new outages. The official
+        warnings, <b>${p(o.caught)}</b>.`,
+        USA.meters(m.caught, o.caught, p), USA.points(m.caught, o.caught)),
+    ].join("");
     tabs.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", +b.dataset.i === i));
   };
   tabs.onclick = e => { const b = e.target.closest("button"); if (b) tiles(+b.dataset.i); };

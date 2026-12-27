@@ -25,25 +25,30 @@
 </header>
 
 <main>
-  <section>
-    <p class="kicker">Storm replays · 2025</p>
+  <section class="replay">
     <h1>Five 2025 storms, hour by hour</h1>
-    <p class="lead">Each hour, the color is the chance the forecast gave every county of a new outage in the hours
-      ahead. Outlined counties are where 5% or more of customers were out at that hour. When the forecast
-      works, a county fills in before it is outlined.</p>
-    <div class="tabs" id="storms"></div>
-    <div class="player">
-      <button class="btn" id="play" type="button">▶ Play</button>
-      <input type="range" id="t" min="0" max="0" value="0" aria-label="Hour of the storm">
-      <span class="clock" id="clock"></span>
-      <label class="note" style="margin:0"><input type="checkbox" id="warn"> official warnings</label>
+    <p class="lead">The color is the chance the forecast gave each county of a new outage in the hours ahead.
+      Outlined counties had 5% or more of customers out. When the forecast works, a county fills in before it's
+      outlined.</p>
+    <div class="replay-grid">
+      <div class="replay-map">
+        <div class="player">
+          <button class="btn" id="play" type="button">▶ Play</button>
+          <input type="range" id="t" min="0" max="0" value="0" aria-label="Hour of the storm">
+          <span class="clock" id="clock"></span>
+          <label class="note" style="margin:0"><input type="checkbox" id="warn"> official warnings</label>
+        </div>
+        <svg class="map" id="map" role="img" aria-label="Map of the storm hour by hour"></svg>
+        <div class="legend" id="legend"></div>
+        <p class="note">Forecasts: the USA live model's twin, trained on 2020–2024 and run the way the live feed runs.
+          2025 is a year it never saw. Outages: EAGLE-I.</p>
+      </div>
+      <div class="storm-col">
+        <p class="note storm-cap">Pick a storm. The bars are the share of its new outages each forecast alerted ahead
+          of, with the official warnings given the same number of alert hours.</p>
+        <div class="qcards storms" id="storms" role="group" aria-label="Pick a storm"></div>
+      </div>
     </div>
-    <svg class="map" id="map" role="img" aria-label="Map of the storm hour by hour"></svg>
-    <div class="legend" id="legend"></div>
-    <div class="tiles" id="stats"></div>
-    <p class="note">The forecasts are the USA live model's twin trained on 2020–2024, run as the live feed runs:
-      on the five HRRR weather runs issued 2–6 hours before each hour, with the official warnings and outlook of
-      that hour. 2025 is a year it never saw. Outage reports: EAGLE-I.</p>
   </section>
   <p class="disclaimer">Experimental research forecast. Not from your utility or the National Weather Service.</p>
 <footer class="foot">
@@ -86,12 +91,6 @@
     stop();
     T.max = storm.frames.length - 1;
     document.querySelectorAll("#storms button").forEach((b, i) => b.setAttribute("aria-pressed", i === k));
-    const pc = v => `${Math.round(v * 100)}%`;
-    document.getElementById("stats").innerHTML = `
-      <div class="tile"><div class="v">${storm.outages}</div><div class="k">new outages during the storm</div></div>
-      <div class="tile"><div class="v">${pc(storm.caught / storm.outages)}</div><div class="k">had an alert (${pc(R.level)}+) first</div><div class="vs">warnings + outlook, same budget: ${pc(storm.official_caught / storm.outages)}</div></div>
-      <div class="tile"><div class="v">${storm.warning_h == null ? "–" : storm.warning_h + " h"}</div><div class="k">median warning before the outage</div></div>
-      <div class="tile"><div class="v">${storm.peak_out.toLocaleString()}</div><div class="k">customers out nationwide at the storm&rsquo;s worst hour</div></div>`;
     frame(0);
   }
   function stop() { clearInterval(timer); timer = null; play.textContent = "▶ Play"; }
@@ -103,7 +102,16 @@
   };
   T.oninput = () => { stop(); frame(+T.value); };
   showWarn.onchange = () => frame(+T.value);
-  document.getElementById("storms").innerHTML = R.storms.map((s, i) => `<button type="button" data-i="${i}">${USA.esc(s.title)}</button>`).join("");
+  // the storm picker: one card per storm, with the share of its new outages each forecast alerted ahead of
+  // (the official warnings given the same number of alert hours)
+  const pc = v => `${Math.round(v * 100)}%`;
+  document.getElementById("storms").innerHTML = R.storms.map((s, i) => {
+    const a = s.caught / s.outages, b = s.official_caught / s.outages;
+    return `<button type="button" data-i="${i}" aria-pressed="false">
+      <span class="top-row"><span class="q">${USA.esc(s.title)}</span>${USA.points(a, b)}</span>
+      <span class="say">${s.outages.toLocaleString()} new outages · ${Math.round(s.peak_out / 1000).toLocaleString()}k out at the worst hour</span>
+      ${USA.meters(a, b, pc)}</button>`;
+  }).join("");
   document.getElementById("storms").onclick = e => { const b = e.target.closest("button"); if (b) load(+b.dataset.i); };
   load(0);
 })();
